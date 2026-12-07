@@ -1,0 +1,55 @@
+#
+#   ESP-IDF build output.  The ESP-IDF project is in Source/.
+#
+Source/build/
+Source/managed_components/
+#
+#   sdkconfig is generated from Source/sdkconfig.defaults on the first build, and rewritten by
+#   menuconfig.  Settings that should be shared go in sdkconfig.defaults.
+#
+Source/sdkconfig
+Source/sdkconfig.old
+*.old
+
+#
+#   Compiled files.
+#
+*.d
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.gch
+*.pch
+
+#
+#   IDE and tool state that belongs to one machine.  The shared CLion files in .idea/ are
+#   committed; see .idea/.gitignore for the rest of it.
+#
+.idea/workspace.xml
+.vscode/ipch
+.vscode/*.log
+.cache/
+__pycache__/
+.gdb_history
+gdblog.txt
+*.log
+
+#
+#   macOS.
+#
+.DS_Store
+
+#
+#   Secrets: Wi-Fi and MQTT credentials must never be committed.
+#
+Secrets.h
+secrets.h
+
+#
+#   Flash backups (factory firmware images): large and not ours to publish.  The backup and
+#   restore scripts in Backups/ are committed; the images and their checksums are not.
+#
+Backups/*.bin
+Backups/*.sha256

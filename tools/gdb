@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# tools/gdb -- machine-independent riscv32-esp-elf-gdb for the CLion and VSCode
+# debug configurations.
+#
+# Uses the GDB of the active ESP-IDF, so the committed IDE configurations carry
+# no machine or version specific path.  Arguments are passed through.  Nothing
+# may be written to stdout before exec: the IDEs talk to GDB over MI on stdout.
+#
+# ESP-IDF 6.1.1 must be active in the environment the IDE was started from.
+#
+# Override with IDF_GDB=/path/to/gdb to use a specific binary.
+
+set -euo pipefail
+
+gdb="${IDF_GDB:-riscv32-esp-elf-gdb}"
+if ! command -v "$gdb" >/dev/null 2>&1; then
+    echo "error: $gdb is not on the PATH, so ESP-IDF is not active in this environment." >&2
+    echo "       Activate ESP-IDF 6.1.1 (source ~/.espressif/tools/activate_idf_v6.1.1.sh)" >&2
+    echo "       before starting the IDE." >&2
+    exit 1
+fi
+
+exec "$gdb" "$@"

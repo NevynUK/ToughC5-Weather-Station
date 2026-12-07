@@ -1,0 +1,16 @@
+#
+#   Shared configuration for the weather station firmware.  Source/sdkconfig is generated
+#   from this file on the first build and is not committed; put settings that everyone needs
+#   here.
+#
+
+#
+#   M5Stack ToughC5: ESP32-C5 with 16 MB of flash.
+#
+CONFIG_IDF_TARGET="esp32c5"
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+#
+#   Debug-friendly optimisation while the firmware is being brought up.
+#
+CONFIG_COMPILER_OPTIMIZATION_DEBUG=y

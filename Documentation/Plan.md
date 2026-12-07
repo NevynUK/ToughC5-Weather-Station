@@ -24,6 +24,12 @@ Sources: [M5Stack ToughC5 docs](https://docs.m5stack.com/en/core/ToughC5) and th
 - **Expansion.** The internal board has four HY2.0-4P ports (RS485, I2C, GPIO and UART), which leave the case through two M12 cable glands. RS485 uses G23 (RX) and G24 (TX). The M5-Bus pin map also lists G0, G1, G4, G5, G6, G27 and G28.
 - **Enclosure.** UV-stabilised PC+ABS, splash-resistant, **no IP rating and not designed for immersion.** Mount it under cover or inside a secondary enclosure.
 
+**Confirmed on the hardware (2026-12-07):**
+- The USB-C port inside the case is the ESP32-C5's **built-in USB-Serial/JTAG** (Espressif USB ID 303a:1001). One cable gives flashing, the serial console and JTAG debugging; no external probe is needed.
+- OpenOCD (`board/esp32c5-builtin.cfg`) connects and examines the core.
+- esptool reports an **ESP32-C5HR8 revision v1.0** with **16 MB flash** and **8 MB embedded PSRAM** (reported as `AP_3v3`: an AP Memory 3.3 V part inside the ESP32-C5 package). The M5Stack docs say Quad and some retailers say Octal; confirm the mode when PSRAM is enabled in `sdkconfig.defaults`.
+- The USB-Serial/JTAG disconnects whenever the chip is in deep sleep, so debugging and the console need sleep disabled.
+
 **ESP32-C5 constraints (from the datasheet; check against the board in Phase 0):**
 - Only the LP GPIOs (GPIO0–6) work while the main core is in deep sleep. The ADC is on GPIO1–6.
 - G27 and G28 are therefore **not** usable for counting pulses during deep sleep.
@@ -200,7 +206,7 @@ On those estimates a 3000 mAh 18650 cell lasts about 4 months without sun, and a
 
 ## 5. Firmware architecture
 
-- **Framework:** ESP-IDF, v5.5 or later (needed for ESP32-C5 production support), in C, built with CMake and the component manager.
+- **Framework:** ESP-IDF 6.1.1, in C++ (matching the Meadow-ESP32 conventions, `.clang-format` and `.clang-tidy`), built with CMake and the component manager. Editor, build and debug set-up: [DevelopmentEnvironment.md](DevelopmentEnvironment.md).
 - **Arduino and M5Unified:** not used in the production firmware. They could be used for quick bench tests.
 
 The ESP-IDF project lives in the `Source/` directory at the repository root.
@@ -231,12 +237,12 @@ Source/
 ## 6. Implementation phases
 
 ### Phase 0: bring-up and risk spikes (1–2 weeks)
-1. Install ESP-IDF v5.5+ and build a blink and I2C-scan project for `esp32c5`.
+1. ~~Set up ESP-IDF 6.1.1, the build and flash scripts, and CLion and VSCode; prove USB-JTAG and USB-serial access to the board.~~ Done 2026-12-07. Next: an I2C-scan project.
 2. Confirm all four internal I2C devices respond.
 3. **Spike R1 (shared I2C bus).** The M5PM1 and M5IOE1 libraries use `espressif/i2c_bus`, and the sensors use `esp-idf-lib/i2cdev`. Prove that they share **one** `i2c_master` bus handle: either i2cdev creates the bus and hands the handle to i2c_bus, or the reverse. Also prove that nothing pulls in the legacy `driver/i2c.h`.
 4. **Spike R2 (LP GPIO access).** Find out which of G0, G1 and G4–G6 can physically be reached on the internal expansion board, and the pinout of its GPIO and UART HY2.0 ports.
 5. **Spike R3 (sleep current).** Turn off the LCD, backlight and SD through M5IOE1, enter deep sleep, and measure the current with the INA219. Compare this with the M5PM1 shutdown mode (10 µA) using an RTC alarm wake.
-6. Add a README and CI (GitHub Actions: `idf.py build` for esp32c5). The git repository and MIT licence are already in place.
+6. Add a README and CI (GitHub Actions: `./build.sh` for esp32c5). The git repository, MIT licence and build scripts are already in place.
 
 **Exit criteria:** the sensors and PMIC share the bus, LP pins are identified, and baseline sleep current is known.
 

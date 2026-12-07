@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# tools/clangd -- machine-independent clangd for VSCode (and any other editor
+# that uses clangd).
+#
+# ESP-IDF ships clangd in its own package (esp-clangd), without the compiler
+# built-in headers (stdbool.h, stddef.h, ...).  clangd drops GCC's copies of
+# those headers on purpose and expects its own, so without this wrapper every
+# file fails with "'stdbool.h' file not found".  The headers come with the
+# esp-clang package instead, so point clangd at esp-clang's resource directory.
+#
+# ESP-IDF 6.1.1 must be active in the environment the editor was started from,
+# so that clangd and clang are both on the PATH.  Arguments are passed through.
+# Nothing may be written to stdout: the editor talks to clangd over stdout.
+#
+# Override with CLANGD=/path/to/clangd to use a specific binary.
+
+set -euo pipefail
+
+clangd="${CLANGD:-clangd}"
+if ! command -v "$clangd" >/dev/null 2>&1; then
+    echo "error: $clangd is not on the PATH, so ESP-IDF is not active in this environment." >&2
+    echo "       Activate ESP-IDF 6.1.1 (source ~/.espressif/tools/activate_idf_v6.1.1.sh)" >&2
+    echo "       before starting the editor." >&2
+    exit 1
+fi
+
+resource_args=()
+if command -v clang >/dev/null 2>&1; then
+    resource_dir="$(clang -print-resource-dir 2>/dev/null || true)"
+    if [ -n "$resource_dir" ] && [ -f "$resource_dir/include/stdbool.h" ]; then
+        resource_args=(--resource-dir="$resource_dir")
+    fi
+fi
+if [ ${#resource_args[@]} -eq 0 ]; then
+    echo "warning: esp-clang's built-in headers not found; standard headers may not resolve." >&2
+fi
+
+exec "$clangd" "${resource_args[@]}" "$@"

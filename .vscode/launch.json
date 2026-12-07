@@ -1,0 +1,60 @@
+{
+    //
+    //  Debugging over the ESP32-C5's built-in USB-JTAG (the USB-C port inside the ToughC5).
+    //  The C/C++ extension (cppdbg) starts OpenOCD through tools/openocd, waits for it, and
+    //  attaches GDB through tools/gdb: the same wrappers and debug.cfg CLion uses.
+    //
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug (OpenOCD)",
+            "type": "cppdbg",
+            "request": "launch",
+            "preLaunchTask": "Build and flash app (JTAG)",
+            "program": "${workspaceFolder}/Source/build/WeatherStation.elf",
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "${workspaceFolder}/tools/gdb",
+            "miDebuggerServerAddress": "localhost:3333",
+            "debugServerPath": "${workspaceFolder}/tools/openocd",
+            "debugServerArgs": "-f ${workspaceFolder}/Source/debug.cfg",
+            "serverStarted": "Listening on port 3333 for gdb connections",
+            "filterStderr": true,
+            "filterStdout": false,
+            "stopAtConnect": false,
+            "externalConsole": false,
+            "setupCommands": [
+                {
+                    "text": "set output-radix 16"
+                }
+            ],
+            "postRemoteConnectCommands": [
+                {
+                    "text": "monitor reset halt"
+                },
+                {
+                    "text": "maintenance flush register-cache"
+                },
+                {
+                    "text": "thbreak app_main"
+                }
+            ]
+        },
+        {
+            "name": "Attach (OpenOCD, no flash or reset)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/build/WeatherStation.elf",
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "${workspaceFolder}/tools/gdb",
+            "miDebuggerServerAddress": "localhost:3333",
+            "debugServerPath": "${workspaceFolder}/tools/openocd",
+            "debugServerArgs": "-f ${workspaceFolder}/Source/debug.cfg",
+            "serverStarted": "Listening on port 3333 for gdb connections",
+            "filterStderr": true,
+            "filterStdout": false,
+            "externalConsole": false
+        }
+    ]
+}

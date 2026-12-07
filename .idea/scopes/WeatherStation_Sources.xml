@@ -1,0 +1,3 @@
+<component name="DependencyValidationManager">
+  <scope name="WeatherStation Sources" pattern="file:Source/main//*||file:Source/components//*" />
+</component>

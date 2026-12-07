@@ -1,0 +1,103 @@
+{
+    //
+    //  The tasks run build.sh and flash.sh, so VSCode, CLion and the command line all build
+    //  the same way into Source/build.  ESP-IDF 6.1.1 must be active in the environment VSCode
+    //  was started from.
+    //
+    "version": "2.0.0",
+    "options": {
+        "cwd": "${workspaceFolder}"
+    },
+    "tasks": [
+        {
+            "label": "Build",
+            "type": "shell",
+            "command": "./build.sh",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": "absolute"
+            }
+        },
+        {
+            "label": "Clean build",
+            "type": "shell",
+            "command": "./build.sh --clean",
+            "group": "build",
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": "absolute"
+            }
+        },
+        {
+            "label": "Full clean build",
+            "type": "shell",
+            "command": "./build.sh --fullclean",
+            "group": "build",
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": "absolute"
+            }
+        },
+        {
+            "label": "Configure (compile_commands.json)",
+            "type": "shell",
+            "command": "./build.sh --configure",
+            "problemMatcher": []
+        },
+        {
+            "label": "Menuconfig",
+            "type": "shell",
+            "command": "./build.sh --menuconfig",
+            "presentation": {
+                "focus": true,
+                "panel": "dedicated"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Build and flash all (USB serial)",
+            "type": "shell",
+            "command": "./build.sh --flash",
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": "absolute"
+            }
+        },
+        {
+            "label": "Build and flash app (JTAG)",
+            "type": "shell",
+            "command": "./build.sh --flash --jtag --app",
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": "absolute"
+            }
+        },
+        {
+            "label": "Build, flash and monitor",
+            "type": "shell",
+            "command": "./build.sh --flash --monitor",
+            "presentation": {
+                "focus": true,
+                "panel": "dedicated"
+            },
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": "absolute"
+            }
+        },
+        {
+            "label": "Monitor",
+            "type": "shell",
+            "command": "idf.py -C Source -B Source/build monitor",
+            "presentation": {
+                "focus": true,
+                "panel": "dedicated"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

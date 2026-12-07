@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Debug (OpenOCD)" type="com.jetbrains.cidr.embedded.customgdbserver.type" factoryName="com.jetbrains.cidr.embedded.customgdbserver.factory" folderName="ESP 6.1.1" PROGRAM_PARAMS="-f $PROJECT_DIR$/Source/debug.cfg -c &quot;init; reset halt&quot;" REDIRECT_INPUT="false" ELEVATE="false" USE_EXTERNAL_CONSOLE="false" EMULATE_TERMINAL="false" PASS_PARENT_ENVS_2="true" PROJECT_NAME="WeatherStation" TARGET_NAME="WeatherStation.elf" CONFIG_NAME="Debug-ESP-IDF 6.1.1" version="1" RUN_TARGET_PROJECT_NAME="WeatherStation" RUN_TARGET_NAME="WeatherStation.elf">
+    <custom-gdb-server version="1" gdb-connect="tcp:localhost:3333" executable="$PROJECT_DIR$/tools/openocd" warmup-ms="2000" download-type="NONE" reset-cmd="monitor reset halt" reset-type="NEVER">
+      <debugger kind="GDB">$PROJECT_DIR$/tools/gdb</debugger>
+    </custom-gdb-server>
+    <method v="2">
+      <option name="RunConfigurationTask" enabled="true" run_configuration_name="App Flash (JTAG)" run_configuration_type="ShConfigurationType" />
+    </method>
+  </configuration>
+</component>

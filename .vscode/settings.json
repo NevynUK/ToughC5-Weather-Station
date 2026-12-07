@@ -1,0 +1,46 @@
+{
+    //
+    //  Code navigation and completion come from clangd (ESP-IDF's esp-clangd, on the PATH once
+    //  ESP-IDF 6.1.1 is active), which reads Source/build/compile_commands.json through .clangd
+    //  and runs the .clang-tidy checks.  tools/clangd adds the compiler built-in headers that
+    //  esp-clangd lacks.  The C/C++ extension is kept for its debugger only, so its IntelliSense
+    //  is turned off to stop the two from competing.
+    //
+    "clangd.path": "${workspaceFolder}/tools/clangd",
+    "clangd.arguments": [
+        "--background-index",
+        "--query-driver=**/riscv32-esp-elf-*",
+        "--clang-tidy",
+        "--header-insertion=never"
+    ],
+    "C_Cpp.intelliSenseEngine": "disabled",
+    "C_Cpp.formatting": "disabled",
+
+    "editor.formatOnSave": false,
+    "[c]": {
+        "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd"
+    },
+    "[cpp]": {
+        "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd"
+    },
+
+    "files.associations": {
+        "sdkconfig.defaults": "properties",
+        "*.cfg": "tcl"
+    },
+    "files.exclude": {
+        "**/.DS_Store": true
+    },
+    "search.exclude": {
+        "Source/build/**": true,
+        "Source/managed_components/**": true
+    },
+
+    "cSpell.words": [
+        "Espressif",
+        "menuconfig",
+        "OpenOCD",
+        "sdkconfig",
+        "ToughC5"
+    ]
+}

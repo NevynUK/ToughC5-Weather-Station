@@ -1,0 +1,86 @@
+#
+#   clang-tidy configuration for the weather station firmware.
+#
+#   Read by CLion (Settings > Editor > Inspections > C/C++ > Static Analysis Tools > Clang-Tidy,
+#   "Prefer .clang-tidy files over IDE settings", on by default) and by clangd in VSCode.
+#   See Documentation/DevelopmentEnvironment.md.
+#
+#   The checks are those of the Meadow-ESP32 project, so the two code bases are held to the
+#   same rules.  The four families below are on, less the checks that do not suit this code:
+#
+#   modernize-use-trailing-return-type     Not the project style.
+#   readability-magic-numbers              Register addresses, bit fields and sensor
+#                                          conversion constants are the substance of driver
+#                                          code; the findings are noise.
+#   modernize-avoid-c-arrays               Buffers are passed to C and ESP-IDF APIs.
+#   modernize-macro-to-enum                Its remedy (an enum) is the wrong one here; a
+#                                          constexpr is.
+#   modernize-use-std-print                Output goes through printf-style logging macros.
+#   modernize-use-nullptr                  NULL is kept for the results of standard C and
+#                                          POSIX functions (fopen, readdir, memchr, ...).
+#   readability-avoid-const-params-in-decls
+#                                          Declarations repeat the const of the definition.
+#   performance-enum-size                  Enums that go into payloads or registers have a
+#                                          size set by that format.
+#   bugprone-easily-swappable-parameters   Fires on most functions with two integer
+#                                          parameters, which driver code is full of.
+#   readability-redundant-parentheses      The project writes return (value); and the
+#                                          parentheses are by choice.  Newer clang-tidy only
+#                                          (CLion's).
+#   bugprone-reserved-identifier           The _camelCase naming of private members is also used
+#                                          for file-scope statics, which the check reports as
+#                                          reserved in the global namespace.
+#   readability-identifier-length          Turned off by choice; short names are not reported.
+#   readability-function-cognitive-complexity
+#                                          Turned off by choice; complexity is not reported.
+#   readability-trailing-comma             Turned off by choice; initialiser lists are not
+#                                          required to end in a comma.  Newer clang-tidy only
+#                                          (CLion's).
+#   bugprone-signed-bitwise                Every finding is a flag or mask macro from ESP-IDF,
+#                                          lwIP or POSIX defined with signed literals, which is
+#                                          not ours to change.  Newer clang-tidy only (CLion's).
+#   modernize-return-braced-init-list      Turned off by choice; with the project's return (value);
+#                                          style the braced form reads as return ({...});.
+#   modernize-avoid-variadic-functions     Logging is printf-style, by design.  Newer clang-tidy
+#                                          only (CLion's).
+#
+#   readability-implicit-bool-conversion stays on, but allows if (pointer).
+#
+Checks: >
+  -*,
+  bugprone-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -modernize-use-trailing-return-type,
+  -readability-magic-numbers,
+  -modernize-avoid-c-arrays,
+  -modernize-macro-to-enum,
+  -modernize-use-std-print,
+  -modernize-use-nullptr,
+  -readability-avoid-const-params-in-decls,
+  -performance-enum-size,
+  -bugprone-easily-swappable-parameters,
+  -readability-redundant-parentheses,
+  -bugprone-reserved-identifier,
+  -readability-identifier-length,
+  -readability-function-cognitive-complexity,
+  -readability-trailing-comma,
+  -bugprone-signed-bitwise,
+  -modernize-return-braced-init-list,
+  -modernize-avoid-variadic-functions
+
+WarningsAsErrors: ''
+
+#
+#   Report issues in our headers, not in those of ESP-IDF or the managed components.
+#
+HeaderFilterRegex: '.*/Source/(main|components)/.*'
+
+#
+#   Fixes applied by clang-tidy itself are formatted to .clang-format.
+#
+FormatStyle: file
+
+CheckOptions:
+  readability-implicit-bool-conversion.AllowPointerConditions: true
