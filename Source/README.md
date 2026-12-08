@@ -6,6 +6,7 @@ Application firmware for the weather station: an ESP-IDF 6.1.1 project for the M
 |---|---|
 | `CMakeLists.txt` | ESP-IDF project file (project `WeatherStation`) |
 | `CMakePresets.json` | `Debug-ESP-IDF 6.1.1` preset, used by CLion and by `idf.py` |
+| `partitions.csv` | Flash layout: two 6 MB OTA slots, core dump and LittleFS storage ([plan §5.1](../Documentation/Plan.md#51-flash-partitions)) |
 | `sdkconfig.defaults` | Shared configuration (`sdkconfig` itself is generated and not committed) |
 | `main/` | Application entry point (`app_main`) |
 | `components/` | Project components, added as the plan's phases progress |
