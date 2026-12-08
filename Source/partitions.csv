@@ -1,0 +1,10 @@
+# Partition table for the weather station on the M5Stack ToughC5 (16 MB flash).
+# See Documentation/Plan.md §5.1.
+#
+# Name,    Type, SubType,  Offset,   Size
+nvs,       data, nvs,      0x9000,   0x5000
+otadata,   data, ota,      0xE000,   0x2000
+ota_0,     app,  ota_0,    0x10000,  0x600000
+ota_1,     app,  ota_1,    0x610000, 0x600000
+coredump,  data, coredump, 0xC10000, 0x10000
+storage,   data, littlefs, 0xC20000, 0x3E0000

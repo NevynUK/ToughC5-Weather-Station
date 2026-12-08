@@ -3,7 +3,7 @@
 An open-source, solar-powered weather station built on the
 [M5Stack ToughC5](https://docs.m5stack.com/en/core/ToughC5) (ESP32-C5). It runs on a battery, spends most of its
 time in deep sleep, and wakes at intervals to read its sensors and publish the readings to an MQTT broker over Wi-Fi.
-If the network is not available, readings are stored on the microSD card and sent once the link returns.
+If the network is not available, readings are stored in the internal flash and sent once the link returns.
 
 > **Status:** early development. The plan is written and the development environment is working on the hardware.
 > Sensor bring-up (Phase 0 of the plan) is next.
@@ -28,7 +28,8 @@ If the network is not available, readings are stored on the microSD card and sen
 - **Wind and rain are counted continuously:** the ESP32-C5's low-power RISC-V core counts pulses while the main core
   sleeps, so no pulses are missed between readings.
 - **MQTT reporting** over Wi-Fi.
-- **Offline backup:** readings are logged to microSD when the network is unavailable and back-filled when it returns.
+- **Touch display** built with [LVGL](https://lvgl.io): readings, status and settings, shown on demand after a touch.
+- **Offline backup:** readings are logged to the internal flash (LittleFS) when the network is unavailable and back-filled when it returns.
 - **LoRa (planned):** added after v1.0, using the same transport interface as Wi-Fi.
 
 ## Repository layout

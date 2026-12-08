@@ -10,7 +10,7 @@ Status: stage 1 (sensor selection and plan), with decisions recorded. Last updat
 | Measurements | Temperature, humidity, air pressure, UV, ambient light, wind speed (pulse), wind direction (analog), rain (pulse) |
 | Power | One 18650 Li-ion cell with solar charging. The firmware is built around deep sleep. |
 | Reporting | MQTT over Wi-Fi for v1. LoRa is added later, behind the same transport interface. |
-| Offline backup | Readings are logged to the microSD card whenever Wi-Fi (or later LoRa) is unavailable, then re-sent when the link returns. |
+| Offline backup | Readings are logged to the internal flash (LittleFS) whenever Wi-Fi (or later LoRa) is unavailable, then re-sent when the link returns. |
 | Licence | MIT, for the whole project (firmware, documentation and hardware files). |
 
 ## 2. ToughC5 facts that shape the design
@@ -58,12 +58,12 @@ Every environmental sensor in `Sensors.ods`, plus the support parts that matter 
 | SI1145 (Adafruit) | 1 | "UV index", IR, visible | **None** | |
 | ML8511 (SparkFun) | 2 | UV (analog) | Not applicable (ADC) | Read through the ADS1115 |
 | ADS1115 | 2 | 16-bit ADC | `esp-idf-lib/ads111x` 1.2.2, `espp/ads1x15`, `bammer187/ads1115` | |
-| INA219 (Adafruit) | 1 | Current and power | `esp-idf-lib/ina219` 1.0.8, `zorxx/ina219` | Used as a bench tool for the power budget |
+| INA219 (Adafruit) | 1 | Current and power | `esp-idf-lib/ina219` 1.0.8, `zorxx/ina219` | Not used: power is measured with a Joulescope |
 | DS3231 | 1 | RTC | `esp-idf-lib/ds3231` 1.1.9 | Not needed (RTC on board) |
 | PCF8574 (Adafruit) | 3 | I/O expander | `esp-idf-lib/pcf8574` 1.0.11 | Spare, if GPIOs run short |
 | RFM95 Feather (Adafruit) | 2 | LoRa radio | `jgromes/radiolib` 8.0.0, `dernasherbrezon/sx127x` 5.0.3 | SPI. Assumes the RFM95; check the module type |
 | Grove LoRa-E5 (Seeed) | 2 | LoRaWAN modem | None needed: it is driven with UART AT commands | |
-| ToughC5 PMIC and I/O expander | n/a | Board | `m5stack/m5pm1` 1.0.7, `m5stack/m5ioe1` 1.0.9, `m5stack/m5unified` 0.3.1 (lists M5ToughC5 as supported) | |
+| ToughC5 PMIC and I/O expander | n/a | Board | `m5stack/m5pm1` 1.0.7, `m5stack/m5ioe1` 1.0.9 | |
 
 ### 3.2 Recommended selection
 
@@ -91,7 +91,6 @@ Notes:
 | 0x29 | TSL2591 (fixed) | Sensor head |
 | 0x2E | CHSC6540 touch | Internal |
 | 0x32 | RX8130CE RTC | Internal |
-| 0x40 | INA219 | Bench only |
 | 0x44 | SHT31-D | Sensor head |
 | 0x48 | ADS1115 (ADDR to GND) | Sensor head or junction box |
 | 0x4F | M5IOE1 | Internal |
@@ -119,7 +118,7 @@ There are no conflicts. Note that the SparkFun BME280 defaults to 0x77 and needs
  Anemometer (reed) ──── LP GPIO ─┤        ┌─────────────────────────────┐
  Rain bucket (reed) ─── LP GPIO ─┼───────►│  M5Stack ToughC5 (ESP32-C5) │── Wi-Fi ──► MQTT broker
  Sensor power switch ◄─── GPIO ──┘        │  M5PM1 / M5IOE1 / RX8130CE  │── UART ──► Grove LoRa-E5 ──► LoRaWAN (later)
-                                          │  microSD: offline backup    │
+                                          │  flash: offline backup      │
                                           └──────────────┬──────────────┘
                                          18650 Li-ion (MX1.25) ◄── solar charger
 ```
@@ -167,27 +166,26 @@ Typical conversions (SparkFun/Argent weather meters; check against your own sens
 deep sleep (LP core counting) ──► wake (LP timer or RTC) ──► power sensors ──► read I2C sensors and ADC
   ──► read and reset LP counters ──► append to buffer in RTC/LP RAM
   ──► every Nth wake: Wi-Fi connect ──► publish the batch over MQTT ──► NTP sync ──► Wi-Fi off
-        └─ if the connection or publish fails: write the batch to microSD (see §4.4)
+        └─ if the connection or publish fails: write the batch to flash (see §4.4)
   ──► sensors off, display off ──► deep sleep
 ```
 
 - **Sample and transmit intervals: to be determined (decision D4).** Both are configuration values, stored in NVS and changeable without reflashing. Phase 3 power measurements will inform the defaults.
 - The radio dominates the energy budget, so sending batches rather than single readings is the main power lever.
 - **Wind average:** WMO practice is a 10-min mean wind with 3-s gusts. The LP core makes this possible.
-- **Display:** off by default. A touch wake (through the M5PM1) shows current readings for 30 s.
+- **Display:** off by default. A touch wake (through the M5PM1) shows current readings for 30 s. The display, touch and LVGL are only started on a touch wake, never on a scheduled sensor wake, so they add nothing to the normal wake energy.
 - **Time:** the RX8130CE RTC, disciplined by NTP after each Wi-Fi session.
 
-### 4.4 Offline backup to microSD
+### 4.4 Offline backup to internal flash (LittleFS)
 
-When Wi-Fi (or, later, LoRa) is unavailable, readings are kept on the ToughC5's microSD card so nothing is lost.
+When Wi-Fi (or, later, LoRa) is unavailable, readings are kept in the `storage` partition of the internal flash (LittleFS, about 3.9 MB; see §5.1) so nothing is lost. The microSD card is not used: there is no card to buy, fail, fill or work loose, and no SPI bus to share with the LCD. The card slot stays powered off through M5IOE1.
 
-- **When it writes.** Readings are always buffered in RTC/LP RAM first. If a publish fails, or the RAM buffer is close to full, the buffer is appended to the card in one write. An option (off by default) logs every reading to the card as a permanent archive.
-- **Format.** One CSV file per day (`/wx/YYYY-MM-DD.csv`), with a header row. CSV can be opened directly on a PC if the card is pulled from a station that has been offline for a long time.
+- **When it writes.** Readings are always buffered in RTC/LP RAM first. If a publish fails, or the RAM buffer is close to full, the buffer is appended to flash in one write. Batching keeps the number of flash writes, and the wear, low.
+- **Format.** Fixed-size binary records (about 64 bytes, with a format version), one file per day (`/wx/YYYYMMDD.bin`). At one reading a minute this is about 90 KB a day, so the partition holds roughly six weeks. A console command and a test script export the files as CSV over USB.
 - **Back-fill.** A small index file records the position of the last reading confirmed as sent. When the link returns, unsent readings are re-published oldest first with their original timestamps, on a separate MQTT topic (for example `…/backfill`). A reading only counts as sent after the broker acknowledges it (MQTT QoS 1). Back-fill is limited per wake so that a long outage does not drain the battery in one session.
-- **Power.** The card is powered through M5IOE1 (`PYG6`, `PYB_TF_EN`) and switched on only while writing. Card insertion is detected on `PYG14` (`PYB_TF_DET`), and a missing card is reported in the status data.
-- **Shared SPI bus.** The card shares SPI pins G7, G8 and G9 with the LCD; its chip select is G10. The display is normally off, so there is little contention, but both drivers must use one SPI bus handle.
-- **Robustness.** Writes are append-only and followed by a sync, so a brown-out loses at most the last batch. The card's free space is reported, and the oldest files that have already been sent are deleted when space runs low.
-- **Without a card.** If no card is present, readings fall back to a smaller ring buffer in flash.
+- **Space.** Files whose readings have all been sent are deleted. If the partition fills during a very long outage, the oldest unsent file is deleted to make room, and a count of discarded readings is included in the status data.
+- **Robustness.** LittleFS is copy-on-write, so a brown-out during a write loses at most the batch being written and never corrupts the file system. Its wear levelling spreads writes across the whole partition; with batched writes the flash endurance is not a concern.
+- **Firmware updates.** OTA writes only the app slots, so stored readings survive an update. A serial flash of the full image (`./flash.sh`) does not erase `storage` either, but a full chip erase does.
 
 ### 4.5 Power budget (estimate, to be replaced by measurements)
 
@@ -200,14 +198,15 @@ When Wi-Fi (or, later, LoRa) is unavailable, readings are kept on the ToughC5's 
 
 The 1-minute and 10-minute intervals above are only illustrative, because the real intervals are still to be decided (D4).
 
-On those estimates a 3000 mAh 18650 cell lasts about 4 months without sun, and a 1–2 W solar panel keeps it topped up indefinitely. Use the **INA219** from the inventory to measure the real figures in Phase 3.
+On those estimates a 3000 mAh 18650 cell lasts about 4 months without sun, and a 1–2 W solar panel keeps it topped up indefinitely. Measure the real figures with the **Joulescope** in Phase 3.
 
 **Cold-weather caution.** Li-ion must not charge below 0 °C. Find out whether the ToughC5 charger has an NTC input or temperature cut-off. If it has none, choose a solar charger with a battery-temperature cut-off, and put the 18650 where it is sheltered from the worst cold.
 
 ## 5. Firmware architecture
 
 - **Framework:** ESP-IDF 6.1.1, in C++ (matching the Meadow-ESP32 conventions, `.clang-format` and `.clang-tidy`), built with CMake and the component manager. Editor, build and debug set-up: [DevelopmentEnvironment.md](DevelopmentEnvironment.md).
-- **Arduino and M5Unified:** not used in the production firmware. They could be used for quick bench tests.
+- **ESP-IDF only.** The Arduino framework and Arduino-based libraries (such as M5Unified) are not used, in the firmware or in bench tests.
+- **Display and touch UI: LVGL** (`lvgl/lvgl` v9), connected to ESP-IDF through `espressif/esp_lvgl_port`. See §5.3.
 
 The ESP-IDF project lives in the `Source/` directory at the repository root.
 
@@ -219,11 +218,13 @@ Source/
 │   ├── sensors/                common sensor_t interface + adapters for sht3x, bmp280, tsl2591, ads111x (vane, ML8511)
 │   ├── lp_counter/             LP-core program (wind and rain counting, gust) + HP-side API
 │   ├── wx_calc/                unit conversion, vane lookup, UV index, dew point, MSL pressure, 10-min mean and gust
-│   ├── store/                  RTC/LP RAM buffer; microSD offline backup and back-fill index (§4.4); flash fallback; NVS config
+│   ├── store/                  RTC/LP RAM buffer; LittleFS offline backup and back-fill index (§4.4, §5.1); NVS config
 │   ├── transport/              transport_if; wifi_mqtt (Wi-Fi plus MQTT/TLS, v1); lorawan_e5 (AT over UART, Phase 7)
-│   ├── provisioning/           first-boot setup: SoftAP or BLE provisioning, plus a touch UI for settings
+│   ├── provisioning/           first-boot setup: SoftAP or BLE provisioning; settings entered through the ui/ screens
+│   ├── ui/                     LVGL screens: current readings, status (battery, Wi-Fi, backlog), settings (§5.3)
 │   └── ota/                    OTA updates over Wi-Fi, with rollback
-└── idf_component.yml           esp-idf-lib/{sht3x,bmp280,tsl2591,ads111x,i2cdev}, m5stack/{m5pm1,m5ioe1}
+└── idf_component.yml           esp-idf-lib/{sht3x,bmp280,tsl2591,ads111x,i2cdev}, m5stack/{m5pm1,m5ioe1},
+                                lvgl/lvgl, espressif/{esp_lvgl_port,esp_lcd_ili9341}
 ```
 
 **Data model.** Each record has a timestamp plus:
@@ -234,6 +235,88 @@ Source/
 - **LoRaWAN (later, Phase 7):** the LoRa-E5 in OTAA mode, sending a compact binary payload of about 20 bytes (or CayenneLPP) to The Things Network or ChirpStack. A payload decoder for the network server is published in the repo.
 - Both transports implement the same `transport_if`, so the choice is a build-time or runtime setting.
 
+### 5.1 Flash partitions
+
+The 16 MB flash is split into two OTA application slots, a core dump partition and a LittleFS data partition ([`Source/partitions.csv`](../Source/partitions.csv)):
+
+| Name | Type / subtype | Offset | Size | Purpose |
+|---|---|---|---|---|
+| (bootloader, partition table) | | 0x0 | 36 KB | Bootloader at 0x2000, partition table at 0x8000 |
+| `nvs` | data / nvs | 0x9000 | 20 KB | Wi-Fi credentials, broker settings, intervals, calibration |
+| `otadata` | data / ota | 0xE000 | 8 KB | Which OTA slot boots |
+| `ota_0` | app / ota_0 | 0x10000 | 6 MB | Application slot A (also the first image flashed) |
+| `ota_1` | app / ota_1 | 0x610000 | 6 MB | Application slot B |
+| `coredump` | data / coredump | 0xC10000 | 64 KB | Core dump after a crash, read back over Wi-Fi or USB |
+| `storage` | data / littlefs | 0xC20000 | about 3.9 MB | Offline backup of readings (§4.4) |
+
+- **No factory partition.** `ota_0` holds the first image. Rollback is enabled (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`): a new image must mark itself valid (`esp_ota_mark_app_valid_cancel_rollback()`) once it has booted and passed its self-checks, otherwise the bootloader returns to the previous image on the next reset.
+- **Headroom.** The application is expected to be about 1.5–2.5 MB with Wi-Fi, MQTT/TLS, BLE provisioning and the touch UI, so 6 MB slots leave plenty of room. An OTA download is the size of the image, not the slot.
+- **Erasing the slot costs energy.** `esp_ota_begin()` with `OTA_SIZE_UNKNOWN` erases the whole 6 MB slot before writing. Pass the real image size, or use `OTA_WITH_SEQUENTIAL_WRITES`, so that only the space needed is erased.
+- **LittleFS, not SPIFFS,** for `storage`: it survives power loss during a write and levels wear, both of which matter on a battery-powered logger. Component: `joltwallet/littlefs`. At about 64 bytes per packed record and one record a minute, 3.9 MB holds roughly six weeks of readings.
+- **OTA is Wi-Fi only.** A 2 MB image cannot realistically be sent over LoRa, so a LoRa-only station needs a site visit or a temporary Wi-Fi link to be updated.
+
+### 5.2 Test rig
+
+Automated tests run on a bench rig controlled by a **Raspberry Pi**, with Python (`pytest`) driving every instrument. The tests themselves are described in Phase 0, step 7.
+
+```
+┌─────────────────────────────── Raspberry Pi (test host) ────────────────────────────────┐
+│ pytest · esptool / OpenOCD · Joulescope driver · Mosquitto broker · Wi-Fi access point  │
+└───────────┬──────────────────────────────┬──────────────────────────────┬───────────────┘
+            │ USB                          │ USB (power switchable)       │ USB serial
+            ▼                              ▼                              ▼
+     ┌──────────────┐  battery   ┌───────────────────────┐  pulses  ┌──────────────────────┐
+     │  Joulescope  │───────────►│ M5Stack ToughC5       │◄─────────│ Sensor simulator     │
+     │  (in series) │   input    │ (device under test)   │  analog  │ (ESP32)              │
+     └──────▲───────┘            │                       │◄─────────│ reed pulses, DAC,    │
+            │                    │ Wi-Fi ──► Pi access   │  enable  │ I2C sensor faults    │
+   18650 or bench supply         │ point and MQTT broker │─────────►│                      │
+                                 └───────────────────────┘          └──────────────────────┘
+```
+
+**Raspberry Pi (test host).**
+- Flashes the ToughC5 with builds made on the development machine or in CI (`esptool` or OpenOCD over the USB-Serial/JTAG), and captures the console.
+- Runs the Joulescope through its Python driver, so power tests are scripted and repeatable. Confirm early that the driver runs on 64-bit Raspberry Pi OS.
+- Hosts the **MQTT broker** (Mosquitto) and a **Wi-Fi access point** (hostapd) for the station, so tests can take the broker or the access point away on cue to prove the offline backup and back-fill, and check every published message.
+- Talks to the sensor simulator over USB serial.
+
+**Joulescope.**
+- Sits in series with the ToughC5's battery input, fed from a real 18650 or a bench supply.
+- During power tests no other path may power the board or bypass the measurement. USB power must be off: use a hub with per-port power switching controlled from the Pi (`uhubctl`), or a data-only cable. The USB-Serial/JTAG disconnects in deep sleep anyway.
+- If a spare GPIO is free, the firmware toggles it at state changes (wake, sensor read, Wi-Fi connect, publish, flash write). The Joulescope records it on a general-purpose input alongside the current, so energy can be attributed to each state.
+
+**Sensor simulator (second ESP32, proposed).** A second ESP32, running its own small ESP-IDF firmware (`Tests/Simulator/`), produces known inputs so tests are deterministic and can cover cases that are hard to produce with real sensors.
+- **Wind and rain pulses.** Open-drain outputs that mimic a reed switch closing to ground against the station's pull-up. They are generated with the RMT peripheral or timers, so frequency, duty cycle, gust profiles, contact bounce and rain tip bursts are exact. This replaces the signal generator in Phase 2 and tests the LP-core counter across deep sleep, which a person turning the anemometer cannot do repeatably.
+- **Wind vane and UV (analog).** A 12-bit DAC (for example an MCP4728 quad DAC on the simulator's own I2C bus) drives ADS1115 channels A0 and A1 in place of the vane divider and the ML8511. Tests step through the 16 vane positions, between-position and open or short faults, and UV levels. The simulator watches the station's sensor power enable line and only drives the outputs while it is on, which also checks that the firmware powers the sensors.
+- **I2C sensors, in two stages.**
+  1. Real SHT31-D, BME280 and TSL2591 on the bench, with their supply or bus connection switched by the simulator (an I2C switch such as the TCA9548A, or a load switch). This injects "sensor missing" and "sensor dropped out mid-read" faults.
+  2. Optional, later: the simulator emulates the sensors as I2C targets at their addresses, returning scripted values and faults (NACK, bad CRC, stuck or out-of-range readings). This needs a spike first: ESP32 I2C target mode must answer reads quickly enough on the shared bus, and the BME280 emulation must supply calibration data and raw values that compensate to the wanted readings.
+- **Control.** A simple line-based command protocol over USB serial (for example `wind 12.5`, `rain tips 10`, `vane 5`, `uv 1.8`, `sensor sht31 off`), wrapped in a Python class used by the tests.
+
+**Why a second ESP32 rather than the Pi's GPIOs.** The Pi is not real-time. Its GPIO timing jitters under Linux, and it has no DAC and no usable I2C target mode. Keeping the timing-critical signal generation on a microcontroller leaves the Pi to orchestrate and record.
+
+### 5.3 Display and touch UI (LVGL)
+
+The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capacitive touch controller on the shared I2C bus. The UI is built with **LVGL v9**.
+
+| Part | Component | Notes |
+|---|---|---|
+| Graphics library | `lvgl/lvgl` (v9) | Widgets, styles, fonts, input handling |
+| ESP-IDF glue | `espressif/esp_lvgl_port` | LVGL task and tick, display and touch registration, buffer handling |
+| Panel driver | `espressif/esp_lcd_ili9341` | Supports the ILI9342C; set the orientation and colour order in Phase 1 |
+| Touch driver | `esp_lcd_touch` interface | Check the registry for a CHSC6540 driver. If there is none, write a small one on the `esp_lcd_touch` interface. The touch interrupt goes to the M5PM1 (`PMG0`) and the reset is on M5IOE1 (`PYG2`), so the driver polls or takes the interrupt through the PMIC |
+
+**Screens:**
+- **Readings:** temperature, humidity, pressure and trend, wind speed, gust and direction, rain, UV and light.
+- **Status:** battery and charge state, Wi-Fi signal, last publish time, readings waiting in the flash backup, firmware version.
+- **Settings:** intervals, Wi-Fi and broker details, and calibration offsets, written to NVS. Used during first-boot setup as well as later.
+
+**Design rules:**
+- **Only on demand.** LVGL, the panel and touch are started only after a touch wake. They are shut down and the LCD and backlight are switched off through M5IOE1 after the 30 s timeout, before deep sleep.
+- **Memory.** A full frame is 150 KB at 16-bit colour. Use two partial draw buffers in DMA-capable internal RAM (for example 1/10 of the screen each) rather than full frames. LVGL's own heap can go in PSRAM.
+- **Fonts.** Build in only the fonts and sizes used, to keep the image small. LVGL adds roughly 300–500 KB to the app, well inside the 6 MB slots (§5.1).
+- **Separation.** `ui/` only reads a snapshot of the latest readings and status, and writes settings through the `store/` NVS API. It never talks to sensors or transports directly, so the screens can also be built and checked on a PC with LVGL's SDL simulator.
+
 ## 6. Implementation phases
 
 ### Phase 0: bring-up and risk spikes (1–2 weeks)
@@ -241,8 +324,14 @@ Source/
 2. Confirm all four internal I2C devices respond.
 3. **Spike R1 (shared I2C bus).** The M5PM1 and M5IOE1 libraries use `espressif/i2c_bus`, and the sensors use `esp-idf-lib/i2cdev`. Prove that they share **one** `i2c_master` bus handle: either i2cdev creates the bus and hands the handle to i2c_bus, or the reverse. Also prove that nothing pulls in the legacy `driver/i2c.h`.
 4. **Spike R2 (LP GPIO access).** Find out which of G0, G1 and G4–G6 can physically be reached on the internal expansion board, and the pinout of its GPIO and UART HY2.0 ports.
-5. **Spike R3 (sleep current).** Turn off the LCD, backlight and SD through M5IOE1, enter deep sleep, and measure the current with the INA219. Compare this with the M5PM1 shutdown mode (10 µA) using an RTC alarm wake.
+5. **Spike R3 (sleep current).** Turn off the LCD, backlight and SD through M5IOE1, enter deep sleep, and measure the current with the Joulescope. Compare this with the M5PM1 shutdown mode (10 µA) using an RTC alarm wake.
 6. Add a README and CI (GitHub Actions: `./build.sh` for esp32c5). The git repository, MIT licence and build scripts are already in place.
+7. **Develop test scripts** (Python, in a `Tests/` directory, run on the Raspberry Pi test rig in §5.2), extended in each later phase:
+   - **On-target tests** with `pytest-embedded` (`pytest-embedded-idf`, `pytest-embedded-serial-esp`): flash a build, capture the boot log and console output, and check for expected lines and the absence of errors and panics. A test build can run self-checks (I2C scan, sensor reads, LP counter) and print the results for the script to check.
+   - **Host tests** for logic that does not need the hardware, such as `wx_calc` (vane lookup, dew point, MSL reduction, UV index) and the record and payload encoding. Run them in CI.
+   - **Power tests** driving the Joulescope through its Python API: record current over a set number of wake cycles, report energy per wake, per publish and per flash write, and compare the results with the budget in §4.5.
+   - **End-to-end tests:** an MQTT subscriber that checks the published messages (schema, value ranges, intervals, no gaps), and scripted Wi-Fi or broker outages that prove the flash back-fill.
+8. **Set up the Raspberry Pi test host** (§5.2): Python environment, `esptool` and OpenOCD, the Joulescope driver, Mosquitto and the Wi-Fi access point. Prove a scripted flash, boot-log check and Joulescope capture from the Pi.
 
 **Exit criteria:** the sensors and PMIC share the bus, LP pins are identified, and baseline sleep current is known.
 
@@ -252,26 +341,28 @@ Source/
 3. Add the switched sensor power rail (vane divider and ML8511 EN).
 4. Write `wx_calc` with unit tests on the host: vane lookup table, dew point, MSL reduction, UV index.
 5. Add a serial console command that prints all readings.
+6. Build the sensor simulator (§5.2): wind and rain pulse outputs, the DAC for the vane and UV, and the command protocol with its Python wrapper. Add the switched I2C sensor connection for fault injection.
+7. Bring up the display with LVGL (§5.3): ILI9342C panel, CHSC6540 touch, backlight through M5IOE1, and a first screen showing the live readings. Measure the time and energy from touch wake to first frame.
 
 ### Phase 2: wind and rain (1–2 weeks)
 1. Port the LP-core GPIO pulse counter. Add the windowed gust and the total.
-2. Add debounce hardware, and validate it with a signal generator up to 50 Hz and by turning the anemometer by hand.
+2. Add debounce hardware, and validate it with the sensor simulator (pulses up to 50 Hz, with contact bounce, across deep sleep) and by turning the anemometer by hand.
 3. Calibrate the rain gauge by pouring a known volume.
 4. Implement fallback Option B behind a Kconfig switch.
 
 ### Phase 3: power management (1 week)
 1. Build the full duty-cycle state machine, with the RTC/LP-RAM buffer.
-2. Measure energy per wake, per publish and per microSD write with the INA219, and recompute the budget table in §4.5.
+2. Measure energy per wake, per publish and per flash write with the Joulescope, and recompute the budget table in §4.5.
 3. Use the measurements to choose default sample and transmit intervals (D4).
-4. Add battery monitoring (M5PM1), a low-battery policy (longer intervals, then logging to microSD only) and brown-out-safe behaviour.
+4. Add battery monitoring (M5PM1), a low-battery policy (longer intervals, then logging to flash only) and brown-out-safe behaviour.
 
-### Phase 4: Wi-Fi, MQTT and microSD backup (2 weeks)
-1. Build provisioning (SoftAP or BLE) and store the Wi-Fi credentials, broker address and intervals in NVS.
+### Phase 4: Wi-Fi, MQTT and offline backup (2 weeks)
+1. Build provisioning (SoftAP or BLE) and store the Wi-Fi credentials, broker address and intervals in NVS. Add the LVGL status and settings screens (§5.3).
 2. Add MQTT over TLS with batch publishing at QoS 1. Try 5 GHz against 2.4 GHz to see which connects faster.
-3. Add the microSD backup (§4.4): daily CSV files, a sent-position index, card-present detection and space management.
-4. Add back-fill: re-publish unsent readings from the card when the link returns. Test it by turning the broker or access point off for a day.
+3. Add the flash backup (§4.4): LittleFS on the `storage` partition, daily binary files, a sent-position index, space management, and CSV export over USB.
+4. Add back-fill: re-publish unsent readings from flash when the link returns. Test it by turning the broker or access point off for a day.
 5. Add Home Assistant discovery and a sample InfluxDB/Grafana or Home Assistant dashboard.
-6. Add OTA updates with rollback.
+6. Add OTA updates with rollback, using the partition layout in §5.1. Test a deliberately bad image to prove the rollback.
 
 ### Phase 5: field hardware (2–3 weeks, can overlap phases 3–4)
 1. Build the sensor head: a louvred radiation shield (3D-printed ASA, or a commercial one) holding the SHT31-D and BME280.
@@ -283,14 +374,14 @@ Source/
 ### Phase 6: validation and v1.0 release (ongoing)
 1. Run for two weeks side by side with a reference (a nearby official station, or a calibrated handheld).
 2. Calibrate the offsets: lux attenuation, UV scale and the vane's north offset.
-3. Do a 30-day unattended battery and solar run, including at least one deliberate Wi-Fi outage to prove the microSD backup and back-fill.
+3. Do a 30-day unattended battery and solar run, including at least one deliberate Wi-Fi outage to prove the flash backup and back-fill.
 4. Release v1.0 (Wi-Fi and MQTT) with build instructions, documentation, a changelog and the hardware files.
 
 ### Phase 7: LoRa (after v1.0)
 1. Wire the Grove LoRa-E5 to the UART port. Write a small AT-command driver covering join, uplink, low-power mode and ADR.
 2. Choose the region and network (TTN or ChirpStack). Write the payload codec, with a decoder in JS for TTN.
 3. Measure range from the intended site, and energy per uplink against Wi-Fi.
-4. Decide how LoRa is used: as a fallback when Wi-Fi fails, or as the only link at sites without Wi-Fi. In both cases the microSD backup still applies.
+4. Decide how LoRa is used: as a fallback when Wi-Fi fails, or as the only link at sites without Wi-Fi. In both cases the flash backup still applies.
 
 ## 7. Risks
 
@@ -301,7 +392,7 @@ Source/
 | R3 | Board deep-sleep current is much higher than the SoC alone, because of PMIC rails. | Measure in Phase 0. Consider the M5PM1 shutdown mode with RTC wake, plus an external low-power counter (for example a small MCU or counter IC) for wind and rain. |
 | R4 | The ToughC5 case is only splash-resistant. | Mount it in a ventilated secondary IP65 box or under an eave. Desiccant and conformal coating are optional. |
 | R5 | Li-ion charging below 0 °C. | Use a solar charger with a battery-temperature cut-off, and shelter the 18650. |
-| R8 | The microSD card fails or fills up, or is written during a brown-out. | Append-only writes with sync, free-space reporting, deletion of files already sent, and a flash ring buffer if there is no card. Use an industrial-grade card for long deployments. |
+| R8 | The flash backup fills during a long outage, or is written during a brown-out. | LittleFS (power-loss safe), batched writes, deletion of files already sent, and oldest-first discard with a reported count if the partition fills. |
 | R6 | The light and UV sensors saturate or drift under real sunlight. | Use a diffuser plus calibration. Upgrade to an LTR390 later. |
 | R7 | I2C over a long cable. | 100 kHz, twisted pairs, the LTC4311 terminator, and a short cable to the shield. |
 
@@ -314,7 +405,7 @@ Source/
 | D3 | Battery and power | **One 18650 Li-ion cell plus solar charging.** | Decided |
 | D4 | Sample and transmit intervals | **To be determined.** Configurable in NVS. Defaults will be chosen from the Phase 3 power measurements. | Open |
 | D5 | Licence | **MIT**, for the whole project. | Decided |
-| D6 | Offline backup | **microSD card** holds readings whenever Wi-Fi (or later LoRa) is unavailable, and they are back-filled when the link returns (§4.4). | Decided |
+| D6 | Offline backup | **Internal flash (LittleFS `storage` partition, about 3.9 MB)** holds readings whenever Wi-Fi (or later LoRa) is unavailable, and they are back-filled when the link returns (§4.4). The microSD card is not used. | Decided |
 
 ## 9. Bill of materials from inventory
 
@@ -327,8 +418,12 @@ Source/
 | SparkFun ML8511 | UV | 1 / 2 |
 | ADS1115 | ADC for the wind vane and UV | 1 / 2 |
 | Adafruit LTC4311 | I2C terminator, if the cable needs it | 0–1 / 2 |
-| Adafruit INA219 | Power measurement (bench) | 1 / 1 |
 | Seeed Grove LoRa-E5 | LoRaWAN, in Phase 7 (D1) | 0–1 / 2 |
 | Anemometer, vane, rain gauge | Wind and rain | Held |
 
-**Still to buy:** 18650 Li-ion cell (protected, with an MX1.25 lead or holder), solar panel and charger with battery-temperature cut-off, a microSD card (industrial grade for long deployments), radiation shield, PTFE diffuser and UV window, cable glands and M12 cable, TVS diodes, and the 100 kΩ resistors and 100 nF capacitors for debounce.
+**Test equipment (§5.2):**
+- Joulescope for current and energy measurement (Phases 0, 3 and 6), driven by the power test scripts.
+- Raspberry Pi as the test host (USB to the ToughC5, the Joulescope and the simulator; MQTT broker and Wi-Fi access point).
+- To buy for the sensor simulator: a second ESP32 development board, an MCP4728 quad DAC (or similar), an I2C switch (TCA9548A) or load switch, and a USB hub with per-port power switching supported by `uhubctl`.
+
+**Still to buy:** 18650 Li-ion cell (protected, with an MX1.25 lead or holder), solar panel and charger with battery-temperature cut-off, radiation shield, PTFE diffuser and UV window, cable glands and M12 cable, TVS diodes, and the 100 kΩ resistors and 100 nF capacitors for debounce.

@@ -14,3 +14,21 @@ CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 #   Debug-friendly optimisation while the firmware is being brought up.
 #
 CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
+
+#
+#   Partition table: two 6 MB OTA app slots, a core dump partition and a LittleFS
+#   data partition (see partitions.csv and Documentation/Plan.md §5.1).
+#
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+#
+#   OTA rollback: a new image must mark itself valid after booting, otherwise the
+#   bootloader returns to the previous image on the next reset.
+#
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+#
+#   Store a core dump in the coredump partition when the firmware crashes.
+#
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
