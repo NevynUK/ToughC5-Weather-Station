@@ -1,0 +1,3 @@
+dependencies:
+  idf: ">=6.1"
+  esp-idf-lib/sht3x: "^1.0.9"

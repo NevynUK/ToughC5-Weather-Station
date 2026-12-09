@@ -1,6 +1,6 @@
 # Open Source Weather Station: Implementation Plan
 
-Status: stage 1 (sensor selection and plan), with decisions recorded. Last updated: 2026-12-07.
+Status: stage 1 (sensor selection and plan), with decisions recorded. Last updated: 2026-12-09.
 
 ## 1. Goals and constraints
 
@@ -29,6 +29,8 @@ Sources: [M5Stack ToughC5 docs](https://docs.m5stack.com/en/core/ToughC5) and th
 - OpenOCD (`board/esp32c5-builtin.cfg`) connects and examines the core.
 - esptool reports an **ESP32-C5HR8 revision v1.0** with **16 MB flash** and **8 MB embedded PSRAM** (reported as `AP_3v3`: an AP Memory 3.3 V part inside the ESP32-C5 package). The M5Stack docs say Quad and some retailers say Octal; confirm the mode when PSRAM is enabled in `sdkconfig.defaults`.
 - The USB-Serial/JTAG disconnects whenever the chip is in deep sleep, so debugging and the console need sleep disabled.
+- **The HY2.0 ports supply 5V, not 3.3V** (Port A: GND, 5V, G2, G3). A sensor breakout that pulls SDA/SCL up to its own supply pin would hold the shared bus, and the ESP32-C5 and internal chips on it, at 5V. 3.3V sensors are powered from the **3V3 pin of the 30-pin M5-Bus header** and use G2/G3 from the same header. (2026-12-09: an SHT31-D wired this way reads correctly at 0x44.)
+- The Port A 5V is switched by the M5PM1 `BOOST_EN` bit (`PWR_CFG` bit 3, `Board::SetExternalPower()`); it was already on at boot (`PWR_CFG` = 0x1F).
 
 **ESP32-C5 constraints (from the datasheet; check against the board in Phase 0):**
 - Only the LP GPIOs (GPIO0–6) work while the main core is in deep sleep. The ADC is on GPIO1–6.
@@ -320,9 +322,14 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 ## 6. Implementation phases
 
 ### Phase 0: bring-up and risk spikes (1–2 weeks)
-1. ~~Set up ESP-IDF 6.1.1, the build and flash scripts, and CLion and VSCode; prove USB-JTAG and USB-serial access to the board.~~ Done 2026-12-07. Next: an I2C-scan project.
-2. Confirm all four internal I2C devices respond.
+1. ~~Set up ESP-IDF 6.1.1, the build and flash scripts, and CLion and VSCode; prove USB-JTAG and USB-serial access to the board.~~ Done 2026-12-07.
+2. ~~Confirm all four internal I2C devices respond.~~ Done 2026-12-09: touch 0x2E, RTC 0x32, M5IOE1 0x4F and M5PM1 0x6E all answer a probe on G2/G3 at 100 kHz.
 3. **Spike R1 (shared I2C bus).** The M5PM1 and M5IOE1 libraries use `espressif/i2c_bus`, and the sensors use `esp-idf-lib/i2cdev`. Prove that they share **one** `i2c_master` bus handle: either i2cdev creates the bus and hands the handle to i2c_bus, or the reverse. Also prove that nothing pulls in the legacy `driver/i2c.h`.
+   Done 2026-12-09, in the `board_toughc5` component:
+   - **i2cdev creates and owns the bus.** A probe through a temporary `i2c_dev_t` creates it (i2cdev creates buses lazily), then `i2cdev_get_shared_handle()` gives the `i2c_master_bus_handle_t` to `M5PM1::begin(bus, 0x6E)` and `M5IOE1::begin(bus, 0x4F)`. The M5 libraries then use `i2c_master` directly; `espressif/i2c_bus` is pulled in as a dependency but its bus is never created.
+   - On the board: M5PM1 reports ID 0x50, SW 'T', Vbat 4152 mV, Vin 5276 mV; M5IOE1 reports UID 0x98C4, firmware 'W'. An `sht3x` descriptor on the same port reuses the bus (no sensor attached, so it answers `ESP_ERR_INVALID_RESPONSE` as expected), and the M5 chips still read correctly afterwards.
+   - No object includes `driver/i2c.h` (checked with `ninja -t deps`) and no legacy symbol (`i2c_driver_install`, `i2c_param_config`) is linked. `CONFIG_I2CDEV_USE_LEGACY_DRIVER` and `CONFIG_I2C_BUS_BACKWARD_CONFIG` stay off in `sdkconfig.defaults`.
+   - Things to remember: **M5IOE1's library default address is 0x6F**, but it is 0x4F on the ToughC5, so the address must always be passed. Start M5IOE1 with `M5IOE1_INT_MODE_DISABLED`; its default polling mode starts a task. **esp-idf-lib drivers pick their own speed** (sht3x asks for 1 MHz): set `i2c_dev.cfg.master.clk_speed` to 100 kHz after `*_init_desc()` (risk R7).
 4. **Spike R2 (LP GPIO access).** Find out which of G0, G1 and G4–G6 can physically be reached on the internal expansion board, and the pinout of its GPIO and UART HY2.0 ports.
 5. **Spike R3 (sleep current).** Turn off the LCD, backlight and SD through M5IOE1, enter deep sleep, and measure the current with the Joulescope. Compare this with the M5PM1 shutdown mode (10 µA) using an RTC alarm wake.
 6. Add a README and CI (GitHub Actions: `./build.sh` for esp32c5). The git repository, MIT licence and build scripts are already in place.
@@ -387,7 +394,7 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 
 | ID | Risk | Mitigation |
 |---|---|---|
-| R1 | The PMIC/IO-expander libraries (`i2c_bus`) and the sensor drivers (`i2cdev`) each try to create the I2C bus, or one of them uses the legacy driver. | Phase 0 spike. i2cdev 2.3 supports sharing its `i2c_master` bus handle. As a last resort, write thin register-level drivers for M5PM1 and M5IOE1 on i2cdev. |
+| R1 | The PMIC/IO-expander libraries (`i2c_bus`) and the sensor drivers (`i2cdev`) each try to create the I2C bus, or one of them uses the legacy driver. | **Closed 2026-12-09.** i2cdev owns the bus and hands its `i2c_master` handle to the M5PM1 and M5IOE1 drivers; no legacy driver is built or linked (Phase 0, step 3). |
 | R2 | LP-capable GPIOs (0–6) cannot be reached from outside the case. | Option B sampling, or route signals through an M5-Bus header inside the case. |
 | R3 | Board deep-sleep current is much higher than the SoC alone, because of PMIC rails. | Measure in Phase 0. Consider the M5PM1 shutdown mode with RTC wake, plus an external low-power counter (for example a small MCU or counter IC) for wind and rain. |
 | R4 | The ToughC5 case is only splash-resistant. | Mount it in a ventilated secondary IP65 box or under an eave. Desiccant and conformal coating are optional. |
