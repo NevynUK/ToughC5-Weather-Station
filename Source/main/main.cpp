@@ -11,6 +11,8 @@
 #include "Board.h"
 #include "esp_chip_info.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "sht3x.h"
 
 #include <cinttypes>
@@ -20,6 +22,8 @@
 static const char *TAG = "WeatherStation";
 
 static constexpr int I2C_PROBE_TIMEOUT_MS = 50;
+static constexpr uint32_t SENSOR_OFF_TIMEOUT_MS = 2000;
+static constexpr uint32_t SENSOR_OFF_POLL_MS = 10;
 
 struct KnownDevice
 {
@@ -159,6 +163,12 @@ static bool ProbeSht3x(i2c_master_bus_handle_t bus)
     esp_err_t result = sht3x_init(&sensor);
     if (result == ESP_OK)
     {
+        //
+        //  sht3x_init() sends Clear Status, and the SHT3x needs at least 1 ms before it
+        //  accepts the next command; without the gap sht3x_measure() is NACKed once and
+        //  retried by i2cdev.  Two ticks guarantees at least one full tick (10 ms at 100 Hz).
+        //
+        vTaskDelay(2);
         result = sht3x_measure(&sensor, &temperature, &humidity);
     }
     if (result == ESP_OK)
@@ -171,6 +181,15 @@ static bool ProbeSht3x(i2c_master_bus_handle_t bus)
     }
     sht3x_free_desc(&sensor);
     return result == ESP_OK;
+}
+
+//
+//  Is anything answering at the SHT3x addresses?
+//
+static bool Sht3xAnswers(i2c_master_bus_handle_t bus)
+{
+    return (i2c_master_probe(bus, SHT3X_I2C_ADDR_GND, I2C_PROBE_TIMEOUT_MS) == ESP_OK) ||
+           (i2c_master_probe(bus, SHT3X_I2C_ADDR_VDD, I2C_PROBE_TIMEOUT_MS) == ESP_OK);
 }
 
 extern "C" void app_main(void)
@@ -190,6 +209,34 @@ extern "C" void app_main(void)
         return;
     }
 
+    //
+    //  The board starts with the external power off, so the sensor must be cut off from the
+    //  bus until it is switched on.
+    //
+    //  If the power was on before the reset, Initialise() has only just switched it off and
+    //  the rail takes a while to discharge, so wait for the sensor to go.
+    //
+    bool isolatedOk = false;
+    uint32_t waitedMs = 0;
+    for (; waitedMs <= SENSOR_OFF_TIMEOUT_MS; waitedMs += SENSOR_OFF_POLL_MS)
+    {
+        if (!Sht3xAnswers(board.I2cBus()))
+        {
+            isolatedOk = true;
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(SENSOR_OFF_POLL_MS));
+    }
+    ESP_LOGI(TAG, "%s: SHT31-D cut off while external power is off (after %" PRIu32 " ms)",
+             isolatedOk ? "PASS" : "FAIL", waitedMs);
+
+    result = board.ExternalPowerOn();
+    if (result != ESP_OK)
+    {
+        ESP_LOGE(TAG, "FAIL: external power on: %s", esp_err_to_name(result));
+        return;
+    }
+
     bool scanOk = ScanBus(board.I2cBus());
     ESP_LOGI(TAG, "%s: all internal I2C devices respond", scanOk ? "PASS" : "FAIL");
 
@@ -198,4 +245,7 @@ extern "C" void app_main(void)
 
     bool chipsOk = ReadBoardChips(board);
     ESP_LOGI(TAG, "%s: M5PM1, M5IOE1 and sht3x share one i2c_master bus", chipsOk ? "PASS" : "FAIL");
+
+    result = board.ExternalPowerOff();
+    ESP_LOGI(TAG, "%s: external power off", (result == ESP_OK) ? "PASS" : "FAIL");
 }

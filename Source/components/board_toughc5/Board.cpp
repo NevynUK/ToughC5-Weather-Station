@@ -5,6 +5,8 @@
 
 #include "esp_check.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "i2cdev.h"
 
 #include <cinttypes>
@@ -71,23 +73,57 @@ esp_err_t ToughC5::Initialise()
         return ESP_FAIL;
     }
 
+    return ExternalPowerOff();
+}
+
+esp_err_t ToughC5::ExternalPowerOn()
+{
+    ESP_RETURN_ON_ERROR(SetExternalPower(true), TAG, "external power on");
+    vTaskDelay(pdMS_TO_TICKS(EXTERNAL_POWER_SETTLE_MS));
     return ESP_OK;
 }
 
+esp_err_t ToughC5::ExternalPowerOff()
+{
+    return SetExternalPower(false);
+}
+
+//
+//  The M5PM1 acknowledges a PWR_CFG write but can ignore a BOOST_EN change made shortly
+//  after the previous one (seen: off then on 10 ms later left the bit off).  So read the
+//  register back and repeat the write until the bit matches.
+//
 esp_err_t ToughC5::SetExternalPower(bool enable)
 {
     uint8_t before = 0;
-    uint8_t after = 0;
-    if ((_powerManager.getPowerConfig(&before) != M5PM1_OK) ||
-        (_powerManager.setBoostEnable(enable) != M5PM1_OK) ||
-        (_powerManager.getPowerConfig(&after) != M5PM1_OK))
+    if (_powerManager.getPowerConfig(&before) != M5PM1_OK)
     {
-        ESP_LOGE(TAG, "M5PM1 power config access failed");
+        ESP_LOGE(TAG, "M5PM1 PWR_CFG read failed");
         return ESP_FAIL;
     }
-    ESP_LOGI(TAG, "External 5V %s: PWR_CFG 0x%02" PRIX8 " -> 0x%02" PRIX8, enable ? "on" : "off",
-             before, after);
-    return ESP_OK;
+
+    uint8_t after = before;
+    for (uint32_t attempt = 1; attempt <= EXTERNAL_POWER_WRITE_ATTEMPTS; attempt++)
+    {
+        if ((_powerManager.setBoostEnable(enable) != M5PM1_OK) ||
+            (_powerManager.getPowerConfig(&after) != M5PM1_OK))
+        {
+            ESP_LOGE(TAG, "M5PM1 PWR_CFG access failed");
+            return ESP_FAIL;
+        }
+        if (((after & M5PM1_PWR_CFG_BOOST_EN) != 0) == enable)
+        {
+            _externalPowerOn = enable;
+            ESP_LOGI(TAG, "External power %s: PWR_CFG 0x%02" PRIX8 " -> 0x%02" PRIX8 " (attempt %" PRIu32 ")",
+                     enable ? "on" : "off", before, after, attempt);
+            return ESP_OK;
+        }
+        vTaskDelay(pdMS_TO_TICKS(EXTERNAL_POWER_RETRY_MS));
+    }
+
+    ESP_LOGE(TAG, "External power %s not applied: PWR_CFG 0x%02" PRIX8 " after %" PRIu32 " attempts",
+             enable ? "on" : "off", after, EXTERNAL_POWER_WRITE_ATTEMPTS);
+    return ESP_ERR_TIMEOUT;
 }
 
 }   // namespace Board
