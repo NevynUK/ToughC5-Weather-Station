@@ -18,6 +18,7 @@
 #include "sht3x.h"
 #include "tsl2591.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
@@ -70,14 +71,14 @@ static constexpr KnownDevice EXTERNAL_DEVICES[] = {
 
 static const char *DeviceName(uint16_t address)
 {
-    for (const KnownDevice &device : INTERNAL_DEVICES)
+    for (const KnownDevice &device: INTERNAL_DEVICES)
     {
         if (device.address == address)
         {
             return device.name;
         }
     }
-    for (const KnownDevice &device : EXTERNAL_DEVICES)
+    for (const KnownDevice &device: EXTERNAL_DEVICES)
     {
         if (device.address == address)
         {
@@ -95,10 +96,9 @@ static bool Answers(i2c_master_bus_handle_t bus, uint16_t address)
 //
 //  Return the first of the candidate addresses that answers, or 0 if none does.
 //
-template <size_t N>
-static uint8_t FirstAnswering(i2c_master_bus_handle_t bus, const uint8_t (&candidates)[N])
+template<size_t N> static uint8_t FirstAnswering(i2c_master_bus_handle_t bus, const uint8_t (&candidates)[N])
 {
-    for (uint8_t candidate : candidates)
+    for (uint8_t candidate: candidates)
     {
         if (Answers(bus, candidate))
         {
@@ -133,7 +133,7 @@ static bool ScanBus(i2c_master_bus_handle_t bus)
     ESP_LOGI(TAG, "I2C scan: %" PRIu32 " device(s) found", count);
 
     bool allFound = true;
-    for (const KnownDevice &device : INTERNAL_DEVICES)
+    for (const KnownDevice &device: INTERNAL_DEVICES)
     {
         if (!found[device.address])
         {
@@ -155,9 +155,7 @@ static bool ReadBoardChips(Board::ToughC5 &board)
     uint8_t pmId = 0;
     uint16_t vbatMv = 0;
     uint16_t vinMv = 0;
-    if ((board.PowerManager().getDeviceId(&pmId) == M5PM1_OK) &&
-        (board.PowerManager().readVbat(&vbatMv) == M5PM1_OK) &&
-        (board.PowerManager().readVin(&vinMv) == M5PM1_OK))
+    if ((board.PowerManager().getDeviceId(&pmId) == M5PM1_OK) && (board.PowerManager().readVbat(&vbatMv) == M5PM1_OK) && (board.PowerManager().readVin(&vinMv) == M5PM1_OK))
     {
         ESP_LOGI(TAG, "M5PM1: ID 0x%02" PRIX8 ", Vbat %" PRIu16 " mV, Vin %" PRIu16 " mV", pmId, vbatMv, vinMv);
     }
@@ -266,8 +264,7 @@ static bool ProbeBme280(i2c_master_bus_handle_t bus)
     esp_err_t result = bmp280_init(&sensor, &params);
     if ((result == ESP_OK) && (sensor.id != BME280_CHIP_ID))
     {
-        ESP_LOGE(TAG, "BME280 at 0x%02" PRIX8 ": chip ID 0x%02" PRIX8 ", expected 0x%02" PRIX8, address, sensor.id,
-                 static_cast<uint8_t>(BME280_CHIP_ID));
+        ESP_LOGE(TAG, "BME280 at 0x%02" PRIX8 ": chip ID 0x%02" PRIX8 ", expected 0x%02" PRIX8, address, sensor.id, static_cast<uint8_t>(BME280_CHIP_ID));
         result = ESP_ERR_NOT_SUPPORTED;
     }
     if (result == ESP_OK)
@@ -295,8 +292,7 @@ static bool ProbeBme280(i2c_master_bus_handle_t bus)
     }
     if (result == ESP_OK)
     {
-        ESP_LOGI(TAG, "BME280 at 0x%02" PRIX8 ": %.2f C, %.2f hPa, %.1f %%RH", address, temperature,
-                 pressure / 100.0F, humidity);
+        ESP_LOGI(TAG, "BME280 at 0x%02" PRIX8 ": %.2f C, %.2f hPa, %.1f %%RH", address, temperature, pressure / 100.0F, humidity);
     }
     else
     {
@@ -340,13 +336,11 @@ static bool ProbeTsl2591(i2c_master_bus_handle_t bus)
     }
     if (result == ESP_OK)
     {
-        ESP_LOGI(TAG, "TSL2591 at 0x%02" PRIX8 ": %.1f lux (full %" PRIu16 ", IR %" PRIu16 ")",
-                 static_cast<uint8_t>(TSL2591_I2C_ADDR), lux, channel0, channel1);
+        ESP_LOGI(TAG, "TSL2591 at 0x%02" PRIX8 ": %.1f lux (full %" PRIu16 ", IR %" PRIu16 ")", static_cast<uint8_t>(TSL2591_I2C_ADDR), lux, channel0, channel1);
     }
     else
     {
-        ESP_LOGE(TAG, "TSL2591 at 0x%02" PRIX8 ": %s", static_cast<uint8_t>(TSL2591_I2C_ADDR),
-                 esp_err_to_name(result));
+        ESP_LOGE(TAG, "TSL2591 at 0x%02" PRIX8 ": %s", static_cast<uint8_t>(TSL2591_I2C_ADDR), esp_err_to_name(result));
     }
     tsl2591_set_power_status(&sensor, TSL2591_POWER_OFF);
     tsl2591_free_desc(&sensor);
@@ -360,8 +354,7 @@ static bool ProbeTsl2591(i2c_master_bus_handle_t bus)
 //
 static bool ProbeAds1115(i2c_master_bus_handle_t bus)
 {
-    static constexpr uint8_t ADS1115_ADDRESSES[] = {ADS111X_ADDR_GND, ADS111X_ADDR_VCC, ADS111X_ADDR_SDA,
-                                                    ADS111X_ADDR_SCL};
+    static constexpr uint8_t ADS1115_ADDRESSES[] = {ADS111X_ADDR_GND, ADS111X_ADDR_VCC, ADS111X_ADDR_SDA, ADS111X_ADDR_SCL};
     const uint8_t address = FirstAnswering(bus, ADS1115_ADDRESSES);
     if (address == 0)
     {
@@ -387,10 +380,9 @@ static bool ProbeAds1115(i2c_master_bus_handle_t bus)
         result = ads111x_set_gain(&device, ADS111X_GAIN_4V096);
     }
 
-    static constexpr ads111x_mux_t INPUTS[] = {ADS111X_MUX_0_GND, ADS111X_MUX_1_GND, ADS111X_MUX_2_GND,
-                                               ADS111X_MUX_3_GND};
+    static constexpr ads111x_mux_t INPUTS[] = {ADS111X_MUX_0_GND, ADS111X_MUX_1_GND, ADS111X_MUX_2_GND, ADS111X_MUX_3_GND};
     uint32_t channel = 0;
-    for (ads111x_mux_t input : INPUTS)
+    for (ads111x_mux_t input: INPUTS)
     {
         int16_t raw = 0;
         if (result == ESP_OK)
@@ -417,17 +409,12 @@ static bool ProbeAds1115(i2c_master_bus_handle_t bus)
         if (input == ADS111X_MUX_1_GND)
         {
             float uv = (volts - ML8511_ZERO_V) * ML8511_FULL_MW_PER_CM2 / (ML8511_FULL_V - ML8511_ZERO_V);
-            if (uv < 0.0F)
-            {
-                uv = 0.0F;
-            }
-            ESP_LOGI(TAG, "ADS1115 at 0x%02" PRIX8 ": A1 = %" PRId16 " (%.3f V), ML8511 UV about %.2f mW/cm2",
-                     address, raw, volts, uv);
+            uv = std::max(uv, 0.0F);
+            ESP_LOGI(TAG, "ADS1115 at 0x%02" PRIX8 ": A1 = %" PRId16 " (%.3f V), ML8511 UV about %.2f mW/cm2", address, raw, volts, uv);
         }
         else
         {
-            ESP_LOGI(TAG, "ADS1115 at 0x%02" PRIX8 ": A%" PRIu32 " = %" PRId16 " (%.3f V, not wired)", address,
-                     channel, raw, volts);
+            ESP_LOGI(TAG, "ADS1115 at 0x%02" PRIX8 ": A%" PRIu32 " = %" PRId16 " (%.3f V, not wired)", address, channel, raw, volts);
         }
         channel++;
     }
@@ -444,14 +431,7 @@ static bool ProbeAds1115(i2c_master_bus_handle_t bus)
 //
 static bool AnyExternalAnswers(i2c_master_bus_handle_t bus)
 {
-    for (const KnownDevice &device : EXTERNAL_DEVICES)
-    {
-        if (Answers(bus, device.address))
-        {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(EXTERNAL_DEVICES, [bus](const KnownDevice &device) { return Answers(bus, device.address); });
 }
 
 extern "C" void app_main(void)
@@ -460,8 +440,7 @@ extern "C" void app_main(void)
     esp_chip_info(&chipInfo);
     const uint16_t revisionMajor = chipInfo.revision / 100;
     const uint16_t revisionMinor = chipInfo.revision % 100;
-    ESP_LOGI(TAG, "Weather station starting: %s rev %" PRIu16 ".%" PRIu16 ", %" PRIu8 " core(s)",
-             CONFIG_IDF_TARGET, revisionMajor, revisionMinor, chipInfo.cores);
+    ESP_LOGI(TAG, "Weather station starting: %s rev %" PRIu16 ".%" PRIu16 ", %" PRIu8 " core(s)", CONFIG_IDF_TARGET, revisionMajor, revisionMinor, chipInfo.cores);
 
     static Board::ToughC5 board;
     esp_err_t result = board.Initialise();
@@ -489,8 +468,7 @@ extern "C" void app_main(void)
         }
         vTaskDelay(pdMS_TO_TICKS(SENSOR_OFF_POLL_MS));
     }
-    ESP_LOGI(TAG, "%s: external sensors cut off while external power is off (after %" PRIu32 " ms)",
-             isolatedOk ? "PASS" : "FAIL", waitedMs);
+    ESP_LOGI(TAG, "%s: external sensors cut off while external power is off (after %" PRIu32 " ms)", isolatedOk ? "PASS" : "FAIL", waitedMs);
 
     result = board.ExternalPowerOn();
     if (result != ESP_OK)
