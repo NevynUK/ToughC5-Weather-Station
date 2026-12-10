@@ -1,4 +1,30 @@
 dependencies:
+  esp-idf-lib/ads111x:
+    component_hash: f5d92784a3c31b5d3eb5901c03f6b7dbb08da495d9e8ce3c8f83eaf700ac10f4
+    dependencies:
+    - name: esp-idf-lib/i2cdev
+      registry_url: https://components.espressif.com
+      require: private
+      version: '*'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.2.2
+  esp-idf-lib/bmp280:
+    component_hash: 2844208f34d55125fe9acf9bdf5f6c0158d50ff26c22f1b9e8868bf48c5c9671
+    dependencies:
+    - name: esp-idf-lib/esp_idf_lib_helpers
+      registry_url: https://components.espressif.com
+      require: private
+      version: '*'
+    - name: esp-idf-lib/i2cdev
+      registry_url: https://components.espressif.com
+      require: private
+      version: '*'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.0.9
   esp-idf-lib/esp_idf_lib_helpers:
     component_hash: 2b46288d7500846fe9f5ca7bfa2597067de9e38d94fb0d6ff834639ab02734ba
     dependencies: []
@@ -15,6 +41,21 @@ dependencies:
     version: 2.3.0
   esp-idf-lib/sht3x:
     component_hash: 2bf970cb33b3a81055af8653c8dcc0d7cf771ef31ff6b74e0057856faed61dfa
+    dependencies:
+    - name: esp-idf-lib/esp_idf_lib_helpers
+      registry_url: https://components.espressif.com
+      require: private
+      version: '*'
+    - name: esp-idf-lib/i2cdev
+      registry_url: https://components.espressif.com
+      require: private
+      version: '*'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.0.9
+  esp-idf-lib/tsl2591:
+    component_hash: 4f8dab6d9a362e8cbe7f2284052113d00dba999e0f5def621f575a466d3774f9
     dependencies:
     - name: esp-idf-lib/esp_idf_lib_helpers
       registry_url: https://components.espressif.com
@@ -85,11 +126,14 @@ dependencies:
       type: service
     version: 1.0.7
 direct_dependencies:
+- esp-idf-lib/ads111x
+- esp-idf-lib/bmp280
 - esp-idf-lib/i2cdev
 - esp-idf-lib/sht3x
+- esp-idf-lib/tsl2591
 - idf
 - m5stack/m5ioe1
 - m5stack/m5pm1
-manifest_hash: ae08e1faf7b5dc339b2721857362858d784ea4857612b3da90fde2340164f7ed
+manifest_hash: 734ecd7b21a44fb46ef57d0b2cad2abe959234bad925d163a663d017e8d6824f
 target: esp32c5
 version: 3.0.0
