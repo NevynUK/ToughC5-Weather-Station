@@ -10,6 +10,7 @@
 #include "esp_log.h"
 #include "esp_sleep.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -45,6 +46,12 @@ static constexpr uint32_t UART_FLUSH_MS = 10;
 //
 static constexpr uint16_t USB_POWER_MIN_MV = 4500;
 static constexpr int64_t US_PER_MS = 1000;
+//
+//  A wake takes about 0.9 s on battery and up to about 4.5 s with the USB wait.  The M5PM1
+//  driver waits for ever on an I2C transfer (timeout -1), and a transfer corrupted by the
+//  BOOST_EN inrush once hung the board awake; the task watchdog turns that into a reset.
+//
+static constexpr uint32_t WAKE_WATCHDOG_MS = 10000;
 
 //
 //  Counts the wakes since the last power-on or reset; kept in RTC memory through deep sleep.
@@ -101,6 +108,8 @@ static const char *WakeSource()
         case ESP_RST_TASK_WDT:
         case ESP_RST_WDT:
             return "watchdog";
+        case ESP_RST_CPU_LOCKUP:
+            return "CPU lock-up";
         default:
             return "reset (software, USB or external)";
     }
@@ -158,6 +167,12 @@ namespace PowerTest
         const int64_t startUs = esp_timer_get_time();
         s_cycle++;
 
+        const esp_task_wdt_config_t watchdog = {.timeout_ms = WAKE_WATCHDOG_MS, .idle_core_mask = 1U, .trigger_panic = true};
+        if ((esp_task_wdt_reconfigure(&watchdog) != ESP_OK) || (esp_task_wdt_add(nullptr) != ESP_OK))
+        {
+            ESP_LOGW(TAG, "Task watchdog not armed");
+        }
+
         static Board::ToughC5 board;
         esp_err_t result = board.Initialise();
         const bool boardOk = (result == ESP_OK);
@@ -197,24 +212,25 @@ namespace PowerTest
         }
 
         //
-        //  Before sleeping, as the deployed station will: the sensors off (the M5PM1 keeps
-        //  BOOST_EN through deep sleep), and the display and microSD off (the M5IOE1 keeps
-        //  driving its pins).
+        //  Before sleeping, as the deployed station will: the display and microSD off (the
+        //  M5IOE1 keeps driving its pins), then the sensors off (the M5PM1 keeps BOOST_EN
+        //  through deep sleep).  Nothing else uses the bus after BOOST_EN is off: while the
+        //  rail falls the bus can stick for about 2 s.
         //
-        if (board.IsExternalPowerOn())
-        {
-            result = board.ExternalPowerOff();
-            if (result != ESP_OK)
-            {
-                ESP_LOGE(TAG, "External power off failed: %s", esp_err_to_name(result));
-            }
-        }
         if (boardOk)
         {
             result = board.DisplayAndCardOff();
             if (result != ESP_OK)
             {
                 ESP_LOGE(TAG, "Display and microSD off failed: %s", esp_err_to_name(result));
+            }
+        }
+        if (board.IsExternalPowerOn())
+        {
+            result = board.ExternalPowerOff();
+            if (result != ESP_OK)
+            {
+                ESP_LOGE(TAG, "External power off failed: %s", esp_err_to_name(result));
             }
         }
 
