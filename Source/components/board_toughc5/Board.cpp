@@ -71,7 +71,37 @@ namespace Board
             return ESP_FAIL;
         }
 
+        ESP_RETURN_ON_ERROR(DisplayAndCardOff(), TAG, "display and microSD off");
         return ExternalPowerOff();
+    }
+
+    esp_err_t ToughC5::DisplayAndCardOff()
+    {
+        //
+        //  Backlight first, then the panel; the level is set before the pin becomes an output so
+        //  that it never drives high.
+        //
+        static constexpr uint8_t PINS[] = {BACKLIGHT_ENABLE_PIN, LCD_ENABLE_PIN, LCD_RESET_PIN, SD_ENABLE_PIN};
+        for (uint8_t pin: PINS)
+        {
+            m5ioe1_err_t error = M5IOE1_OK;
+            _ioExpander.digitalWriteWithRes(pin, LOW, &error);
+            if (error == M5IOE1_OK)
+            {
+                _ioExpander.pinModeWithRes(pin, OUTPUT, &error);
+            }
+            if (error == M5IOE1_OK)
+            {
+                _ioExpander.digitalWriteWithRes(pin, LOW, &error);
+            }
+            if (error != M5IOE1_OK)
+            {
+                ESP_LOGE(TAG, "M5IOE1 pin %" PRIu8 " (PYG%" PRIu8 ") low failed: %" PRId32, pin, static_cast<uint8_t>(pin + 1), static_cast<int32_t>(error));
+                return ESP_FAIL;
+            }
+        }
+        ESP_LOGI(TAG, "Display, backlight and microSD off");
+        return ESP_OK;
     }
 
     esp_err_t ToughC5::ExternalPowerOn()

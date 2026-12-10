@@ -33,6 +33,17 @@ namespace Board
     constexpr uint8_t POWER_MANAGER_ADDRESS = 0x6E;
 
     //
+    //  M5IOE1 pins (PYG1 to PYG14 are the driver's M5IOE1_PIN_1 to M5IOE1_PIN_14).  The LCD,
+    //  backlight and microSD enables are all active high with 100k pull-downs (MT9700 load
+    //  switches U9 and the microSD one, and the Q1/Q2 backlight switch), so they are off while
+    //  the M5IOE1 does not drive them.
+    //
+    constexpr uint8_t LCD_RESET_PIN = M5IOE1_PIN_4;         //  PYG4, PYB_LCD_RST
+    constexpr uint8_t LCD_ENABLE_PIN = M5IOE1_PIN_5;        //  PYG5, PYB_LCD_EN: LCD_3V3_L3B
+    constexpr uint8_t SD_ENABLE_PIN = M5IOE1_PIN_6;         //  PYG6, PYB_TF_EN: TF_3V3_L3B
+    constexpr uint8_t BACKLIGHT_ENABLE_PIN = M5IOE1_PIN_10; //  PYG10, PYB_BL_EN: BL_3V3_L3B
+
+    //
     //  Time for the external rails and level shifters to come up after ExternalPowerOn():
     //  5V_INOUT, the two TPAP7343 3.3V regulators and the TXS0102 shifters.  50 ms is what has
     //  been tested; Phase 3 power measurements may shorten it.
@@ -51,8 +62,8 @@ namespace Board
     public:
         //
         //  Create the shared bus through i2cdev, then start the M5PM1 and M5IOE1 drivers on it.
-        //  Leaves the external power off: the M5PM1 keeps BOOST_EN across resets, so its state
-        //  at boot is not known.
+        //  Leaves the external power off, since the M5PM1 keeps BOOST_EN across resets so its
+        //  state at boot is not known, and the display and microSD off (DisplayAndCardOff()).
         //
         esp_err_t Initialise();
 
@@ -67,6 +78,14 @@ namespace Board
         //
         esp_err_t ExternalPowerOn();
         esp_err_t ExternalPowerOff();
+
+        //
+        //  Switch off the LCD, its backlight and the microSD slot through the M5IOE1, as before
+        //  deep sleep: each enable is driven low, and so is the LCD reset, so that the
+        //  unpowered panel is not fed through its reset pin.  The M5IOE1 stays powered and
+        //  keeps driving the pins while the ESP32-C5 sleeps.
+        //
+        esp_err_t DisplayAndCardOff();
 
         [[nodiscard]] bool IsExternalPowerOn() const
         {
