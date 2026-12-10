@@ -64,8 +64,8 @@ static constexpr KnownDevice EXTERNAL_DEVICES[] = {
     {.address = ADS111X_ADDR_VCC, .name = "ADS1115 ADC (ADDR to VCC)"},
     {.address = ADS111X_ADDR_SDA, .name = "ADS1115 ADC (ADDR to SDA)"},
     {.address = ADS111X_ADDR_SCL, .name = "ADS1115 ADC (ADDR to SCL)"},
-    {.address = BMP280_I2C_ADDRESS_0, .name = "BME280/BMP280 (SDO low)"},
-    {.address = BMP280_I2C_ADDRESS_1, .name = "BME280/BMP280 (SDO high)"},
+    {.address = BMP280_I2C_ADDRESS_0, .name = "BME280 (SDO low)"},
+    {.address = BMP280_I2C_ADDRESS_1, .name = "BME280 (SDO high)"},
 };
 
 static const char *DeviceName(uint16_t address)
@@ -234,9 +234,9 @@ static bool ProbeSht3x(i2c_master_bus_handle_t bus)
 }
 
 //
-//  BME280 or BMP280 at 0x77 (Adafruit default) or 0x76, in forced mode as the station will
-//  use it.  The station only needs pressure from this chip (the SHT31-D gives humidity), so a
-//  BMP280, which has no humidity sensor, will do; the chip ID says which one it is.
+//  BME280 at 0x77 (Adafruit default) or 0x76, in forced mode as the station will use it.  The
+//  driver (esp-idf-lib bmp280) also accepts chips without a humidity sensor, so check the
+//  chip ID.
 //
 static bool ProbeBme280(i2c_master_bus_handle_t bus)
 {
@@ -244,7 +244,7 @@ static bool ProbeBme280(i2c_master_bus_handle_t bus)
     const uint8_t address = FirstAnswering(bus, BME280_ADDRESSES);
     if (address == 0)
     {
-        ESP_LOGW(TAG, "BME280/BMP280: no answer at 0x76 or 0x77");
+        ESP_LOGW(TAG, "BME280: no answer at 0x76 or 0x77");
         return false;
     }
 
@@ -264,6 +264,12 @@ static bool ProbeBme280(i2c_master_bus_handle_t bus)
     float pressure = 0.0F;
     float humidity = 0.0F;
     esp_err_t result = bmp280_init(&sensor, &params);
+    if ((result == ESP_OK) && (sensor.id != BME280_CHIP_ID))
+    {
+        ESP_LOGE(TAG, "BME280 at 0x%02" PRIX8 ": chip ID 0x%02" PRIX8 ", expected 0x%02" PRIX8, address, sensor.id,
+                 static_cast<uint8_t>(BME280_CHIP_ID));
+        result = ESP_ERR_NOT_SUPPORTED;
+    }
     if (result == ESP_OK)
     {
         result = bmp280_force_measurement(&sensor);
@@ -287,22 +293,14 @@ static bool ProbeBme280(i2c_master_bus_handle_t bus)
     {
         result = bmp280_read_float(&sensor, &temperature, &pressure, &humidity);
     }
-    const bool isBme280 = (sensor.id == BME280_CHIP_ID);
-    const char *chip = isBme280 ? "BME280" : "BMP280";
-    if ((result == ESP_OK) && isBme280)
+    if (result == ESP_OK)
     {
-        ESP_LOGI(TAG, "%s at 0x%02" PRIX8 ": %.2f C, %.2f hPa, %.1f %%RH", chip, address, temperature,
+        ESP_LOGI(TAG, "BME280 at 0x%02" PRIX8 ": %.2f C, %.2f hPa, %.1f %%RH", address, temperature,
                  pressure / 100.0F, humidity);
-    }
-    else if (result == ESP_OK)
-    {
-        ESP_LOGI(TAG, "%s at 0x%02" PRIX8 ": %.2f C, %.2f hPa (no humidity sensor)", chip, address, temperature,
-                 pressure / 100.0F);
     }
     else
     {
-        ESP_LOGE(TAG, "BMx280 at 0x%02" PRIX8 " (chip ID 0x%02" PRIX8 "): %s", address, sensor.id,
-                 esp_err_to_name(result));
+        ESP_LOGE(TAG, "BME280 at 0x%02" PRIX8 ": %s", address, esp_err_to_name(result));
     }
     bmp280_free_desc(&sensor);
     return result == ESP_OK;
@@ -508,7 +506,7 @@ extern "C" void app_main(void)
     ESP_LOGI(TAG, "%s: SHT31-D reads", sensorOk ? "PASS" : "FAIL");
 
     sensorOk = ProbeBme280(board.I2cBus());
-    ESP_LOGI(TAG, "%s: BME280/BMP280 reads", sensorOk ? "PASS" : "FAIL");
+    ESP_LOGI(TAG, "%s: BME280 reads", sensorOk ? "PASS" : "FAIL");
 
     sensorOk = ProbeTsl2591(board.I2cBus());
     ESP_LOGI(TAG, "%s: TSL2591 reads", sensorOk ? "PASS" : "FAIL");

@@ -1,6 +1,6 @@
 # Open Source Weather Station: Implementation Plan
 
-Status: stage 1 (sensor selection and plan), with decisions recorded. Last updated: 2026-12-09.
+Status: stage 1 (sensor selection and plan), with decisions recorded. Last updated: 2026-12-10.
 
 ## 1. Goals and constraints
 
@@ -55,7 +55,7 @@ Every environmental sensor in `Sensors.ods`, plus the support parts that matter 
 
 | Inventory part | Qty | Measures | Registry component(s) | Notes |
 |---|---|---|---|---|
-| BME280 (Adafruit ×3, SparkFun ×2) | 5 | T, RH, P | `esp-idf-lib/bmp280` 1.0.9 (MIT; handles BMP280 and BME280), `espressif/bme280` 0.1.1, `k0i05/esp_bmp280` 1.2.7 | The esp-idf-lib driver is actively maintained (Nov 2026) |
+| BME280 (Adafruit ×3, SparkFun ×2) | 5 | T, RH, P | `esp-idf-lib/bmp280` 1.0.9 (MIT; handles the BME280 despite its name), `espressif/bme280` 0.1.1, `k0i05/esp_bmp280` 1.2.7 | The esp-idf-lib driver is actively maintained (Nov 2026) |
 | SHT31-D (Adafruit) | 1 | T, RH | `esp-idf-lib/sht3x` 1.0.9 (BSD-3), `espressif/sht3x` 0.3.0, `hpbare/sht3x` 2.0.0, `achimpieters/esp32-sht3x` | Most used: about 8k downloads |
 | SI7021 (SparkFun) | 1 | T, RH | `esp-idf-lib/si7021` 1.0.9 | The same driver covers Si7013, Si7020, Si7021, HTU2xD and SHT2x |
 | SI7020 (Tessel) | 1 | T, RH | `esp-idf-lib/si7021` | |
@@ -340,6 +340,18 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
    - On the board: M5PM1 reports ID 0x50, SW 'T', Vbat 4152 mV, Vin 5276 mV; M5IOE1 reports UID 0x98C4, firmware 'W'. An `sht3x` descriptor on the same port reuses the bus (no sensor attached, so it answers `ESP_ERR_INVALID_RESPONSE` as expected), and the M5 chips still read correctly afterwards.
    - No object includes `driver/i2c.h` (checked with `ninja -t deps`) and no legacy symbol (`i2c_driver_install`, `i2c_param_config`) is linked. `CONFIG_I2CDEV_USE_LEGACY_DRIVER` and `CONFIG_I2C_BUS_BACKWARD_CONFIG` stay off in `sdkconfig.defaults`.
    - Things to remember: **M5IOE1's library default address is 0x6F**, but it is 0x4F on the ToughC5, so the address must always be passed. Start M5IOE1 with `M5IOE1_INT_MODE_DISABLED`; its default polling mode starts a task. **esp-idf-lib drivers pick their own speed** (sht3x asks for 1 MHz): set `i2c_dev.cfg.master.clk_speed` to 100 kHz after `*_init_desc()` (risk R7).
+   - **All the bench sensors on the shared bus** (2026-12-10). The self-test now runs every esp-idf-lib driver the station uses (`sht3x`, `bmp280`, `tsl2591`, `ads111x`) on the i2cdev bus, after the M5 drivers, with the sensors powered from the switched M5-Bus 3V3 rail and I2C through Port A. Every check passed on each of five runs, with no I2C errors or retries:
+
+     | Sensor | Address | Reading (indoors) |
+     |---|---|---|
+     | SHT31-D | 0x44 | 20.8 °C, 59.6 %RH |
+     | BME280 (forced mode) | 0x77 | 21.3 °C, 1006.7 hPa, 52.6 %RH |
+     | TSL2591 | 0x29 | 176–192 lux |
+     | ADS1115, A0 = ML8511 | 0x48 | 1.012 V (the ML8511's no-UV output) |
+
+     The ADS1115's unwired inputs float at about 0.59 V. All the sensors leave the bus when `BOOST_EN` is switched off (after up to 80 ms here).
+   - The self-test checks the BME280's chip ID (0x60), because the driver also accepts chips without a humidity sensor.
+   - **The BME280 reads warmer and drier than the SHT31-D.** Straight after it was fitted it read about 1.5 °C warmer (still warm from handling); once settled the gap was 0.45 °C (21.27 °C against 20.83 °C) and the humidity was about 7 %RH lower (52.6 against 59.6 %RH). The temperature gap is within the BME280's ±1 °C. The 0.45 °C accounts for only about 1.5 %RH of the humidity gap, and the rest is beyond the two parts' combined tolerance (±3 and ±2 %RH), so repeat the comparison over a longer period before trusting either part's humidity; a salt-bottle check would settle which one is right. Both results support using the SHT31-D for temperature and humidity, with the BME280 as a cross-check (§3.2).
 4. **Spike R2 (LP GPIO access).** Find out which of G0, G1 and G4–G6 can physically be reached on the internal expansion board, and the pinout of its GPIO and UART HY2.0 ports.
 5. **Spike R3 (sleep current).** Turn off the LCD, backlight and SD through M5IOE1, enter deep sleep, and measure the current with the Joulescope. Compare this with the M5PM1 shutdown mode (10 µA) using an RTC alarm wake. Also measure the cost of the external rail: `BOOST_EN` on with the sensors idle, and the energy of one power-on, settle and read. On battery the sensors' 3.3V is made by boosting the cell to 5V and regulating it down again.
 6. Add a README and CI (GitHub Actions: `./build.sh` for esp32c5). The git repository, MIT licence and build scripts are already in place.
@@ -353,8 +365,12 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 **Exit criteria:** the sensors and PMIC share the bus, LP pins are identified, and baseline sleep current is known.
 
 ### Phase 1: sensors on the bench (1–2 weeks)
-1. Add the SHT31-D, BME280 and TSL2591 drivers through `idf_component.yml`, behind the `sensors/` interface. Two things found in Phase 0 for the adapters: set each `i2c_dev.cfg.master.clk_speed` to 100 kHz after `*_init_desc()`, and wait at least 1 ms between `sht3x_init()` (which sends Clear Status) and the first measurement, or the SHT3x NACKs the second command.
-2. Add the ADS1115: channel A0 = vane, A1 = ML8511, A2 = 3V3 reference (ratiometric UV reading), A3 = spare.
+1. Put the SHT31-D, BME280 and TSL2591 drivers (already added and proven in the Phase 0 self-test) behind the `sensors/` interface. Things found in Phase 0 for the adapters:
+   - Set each `i2c_dev.cfg.master.clk_speed` to 100 kHz after `*_init_desc()`. `ads111x_init_desc()` is the exception: it keeps a speed set before the call and only fills in its 1 MHz default when none is set.
+   - Wait at least 1 ms between `sht3x_init()` (which sends Clear Status) and the first measurement, or the SHT3x NACKs the second command.
+   - `bmp280_init()` also accepts chips without a humidity sensor and then returns humidity as 0, so the adapter must check that `id` is 0x60 (BME280).
+   - `tsl2591_init()` waits for the first integration cycle (100 ms by default), so the first reading is valid. Power the TSL2591 down after reading it.
+2. Add the ADS1115: channel A0 = vane, A1 = ML8511, A2 = 3V3 reference (ratiometric UV reading), A3 = spare. **On the bench the ML8511 is on A0**; decide whether to keep that wiring and move the vane to A1, or rewire. The ML8511 reads about 1.0 V with no UV, as the datasheet says.
 3. Put the vane divider and ML8511 on the switched M5-Bus 3V3 rail (`BOOST_EN`, §2). Check that the 50 ms settle time is enough for every sensor, and that each one is powered off between wakes.
 4. Write `wx_calc` with unit tests on the host: vane lookup table, dew point, MSL reduction, UV index.
 5. Add a serial console command that prints all readings.
