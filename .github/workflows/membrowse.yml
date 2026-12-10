@@ -74,8 +74,18 @@ jobs:
           api_url: ${{ vars.MEMBROWSE_API_URL }}
           verbose: INFO
 
+  #
+  #   The comment action posts with the GitHub CLI, which the espressif/idf image does not have,
+  #   so it runs on the plain runner once the report has been uploaded.
+  #
+  comment:
+    name: Memory report comment
+    needs: analyze
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
       - name: Post PR comment
-        if: github.event_name == 'pull_request'
         uses: membrowse/membrowse-action/comment-action@v1
         with:
           api_key: ${{ secrets.MEMBROWSE_API_KEY }}
