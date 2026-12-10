@@ -2,6 +2,7 @@
 
 [![Build](https://github.com/NevynUK/ToughC5-Weather-Station/actions/workflows/build.yml/badge.svg)](https://github.com/NevynUK/ToughC5-Weather-Station/actions/workflows/build.yml)
 [![Checks](https://github.com/NevynUK/ToughC5-Weather-Station/actions/workflows/checks.yml/badge.svg)](https://github.com/NevynUK/ToughC5-Weather-Station/actions/workflows/checks.yml)
+[![MemBrowse](https://membrowse.com/badge.svg)](https://membrowse.com/public/NevynUK/ToughC5-Weather-Station)
 
 An open-source, solar-powered weather station built on the
 [M5Stack ToughC5](https://docs.m5stack.com/en/core/ToughC5) (ESP32-C5). It runs on a battery, spends most of its
@@ -45,7 +46,7 @@ If the network is not available, readings are stored in the internal flash and s
 | `build.sh`, `flash.sh` | Build and flash scripts (serial or JTAG) |
 | `run-checks.sh`, `clang-tidy.sh` | Code checks: cppcheck and clang-format, and clang-tidy |
 | `tools/` | Wrappers for OpenOCD, GDB and clangd, used by the scripts and the IDEs, and the clang-tidy helpers |
-| `.github/workflows/` | CI: builds the firmware and runs the code checks on every pull request and push to `main` |
+| `.github/workflows/` | CI: builds the firmware, runs the code checks and reports memory use to [MemBrowse](https://membrowse.com) on every pull request and push to `main` |
 | `Backups/` | Scripts that back up and restore the board's flash; the images themselves are not committed |
 | `.vscode/`, `.idea/` | VSCode and CLion project configuration |
 | `Sensors.ods` | Inventory of the available sensors |

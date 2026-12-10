@@ -1,0 +1,11 @@
+[
+  {
+    "target_name": "esp32c5-toughc5",
+    "setup_cmd": "git config --global --add safe.directory \"$GITHUB_WORKSPACE\" && ls -d /opt/esp/python_env/*/bin | head -n 1 >> \"$GITHUB_PATH\"",
+    "build_cmd": "bash -c '. \"$IDF_PATH/export.sh\" > /dev/null && ./build.sh'",
+    "elf": "Source/build/WeatherStation.elf",
+    "ld": "Source/build/esp-idf/esp_system/ld/memory.ld Source/build/esp-idf/esp_system/ld/sections.ld",
+    "map_file": "Source/build/WeatherStation.map",
+    "linker_vars": ""
+  }
+]

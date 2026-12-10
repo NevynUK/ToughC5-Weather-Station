@@ -1,0 +1,84 @@
+#
+#   MemBrowse memory report: build the firmware, send its memory use (regions, sections,
+#   libraries and symbols, from the ELF, the generated linker scripts and the map file) to
+#   MemBrowse, and comment on pull requests with the change.
+#
+#   One target, built as in build.yml in the espressif/idf container; the settings match the
+#   target in .github/membrowse-targets.json, which the onboard workflow uses.  Needs the
+#   MEMBROWSE_API_KEY repository secret.
+#
+name: MemBrowse Memory Report
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Memory report (esp32c5-toughc5)
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      #
+      #   checkout v7 for the SHA-256 repository (see build.yml); the parent commit is needed
+      #   for the diff metadata.
+      #
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      #
+      #   The MemBrowse action needs Python with pip.  The image's system Python has no pip,
+      #   so put ESP-IDF's own Python environment first on the PATH; MemBrowse is installed
+      #   there, which the throwaway container does not mind.  ESP-IDF pins the Python version.
+      #
+      - name: Use the ESP-IDF Python
+        run: ls -d /opt/esp/python_env/*/bin | head -n 1 >> "$GITHUB_PATH"
+
+      - name: Cache managed components
+        uses: actions/cache@v6
+        with:
+          path: Source/managed_components
+          key: managed-components-${{ hashFiles('Source/dependencies.lock') }}
+
+      - name: Build
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          ./build.sh
+
+      - name: Run MemBrowse analysis
+        uses: membrowse/membrowse-action@v1
+        with:
+          target_name: esp32c5-toughc5
+          elf: Source/build/WeatherStation.elf
+          ld: Source/build/esp-idf/esp_system/ld/memory.ld Source/build/esp-idf/esp_system/ld/sections.ld
+          map_file: Source/build/WeatherStation.map
+          api_key: ${{ secrets.MEMBROWSE_API_KEY }}
+          api_url: ${{ vars.MEMBROWSE_API_URL }}
+          verbose: INFO
+
+      - name: Post PR comment
+        if: github.event_name == 'pull_request'
+        uses: membrowse/membrowse-action/comment-action@v1
+        with:
+          api_key: ${{ secrets.MEMBROWSE_API_KEY }}
+          commit: ${{ github.event.pull_request.head.sha }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
