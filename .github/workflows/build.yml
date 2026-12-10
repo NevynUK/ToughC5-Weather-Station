@@ -1,0 +1,79 @@
+#
+#   Build the weather station firmware for the ESP32-C5 (M5Stack ToughC5) with ESP-IDF 6.1.1,
+#   using the same build script as a local build.  Warnings are errors (Source/cmake/
+#   WarningsAsErrors.cmake), so a warning fails the build.
+#
+#   The image's ESP-IDF version must match the one the project is pinned to (build.sh,
+#   CMakePresets.json and Documentation/DevelopmentEnvironment.md).
+#
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Firmware (esp32c5, ESP-IDF 6.1.1)
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      #
+      #   The checkout belongs to a different user from the container's, and ESP-IDF runs git
+      #   to stamp the version into the firmware.
+      #
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Cache managed components
+        uses: actions/cache@v4
+        with:
+          path: Source/managed_components
+          key: managed-components-${{ hashFiles('Source/dependencies.lock') }}
+
+      - name: Build
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          ./build.sh
+
+      - name: Size report
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          {
+            echo '### Firmware size'
+            echo '```'
+            idf.py -C Source -B Source/build size
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ github.sha }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            Source/build/WeatherStation.bin
+            Source/build/WeatherStation.elf
+            Source/build/WeatherStation.map
+            Source/build/bootloader/bootloader.bin
+            Source/build/partition_table/partition-table.bin
+            Source/build/ota_data_initial.bin
+            Source/build/flash_args
+            Source/build/flasher_args.json
