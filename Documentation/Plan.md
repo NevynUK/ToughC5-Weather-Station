@@ -1,6 +1,6 @@
 # Open Source Weather Station: Implementation Plan
 
-Status: stage 1 (sensor selection and plan), with decisions recorded. Last updated: 2026-12-07.
+Status: stage 1 (sensor selection and plan), with decisions recorded. Last updated: 2026-12-10.
 
 ## 1. Goals and constraints
 
@@ -29,6 +29,18 @@ Sources: [M5Stack ToughC5 docs](https://docs.m5stack.com/en/core/ToughC5) and th
 - OpenOCD (`board/esp32c5-builtin.cfg`) connects and examines the core.
 - esptool reports an **ESP32-C5HR8 revision v1.0** with **16 MB flash** and **8 MB embedded PSRAM** (reported as `AP_3v3`: an AP Memory 3.3 V part inside the ESP32-C5 package). The M5Stack docs say Quad and some retailers say Octal; confirm the mode when PSRAM is enabled in `sdkconfig.defaults`.
 - The USB-Serial/JTAG disconnects whenever the chip is in deep sleep, so debugging and the console need sleep disabled.
+**External power and Port A (from the ToughC5 schematic, confirmed on the board 2026-12-09):**
+- **One switched rail, `5V_INOUT`, feeds everything outside the case.** The M5PM1 `BOOST_EN` bit (`PWR_CFG` bit 3) switches it; the firmware uses `Board::ExternalPowerOn()` and `ExternalPowerOff()`. It supplies:
+  - the 5V pin of the HY2.0 ports (Port A: GND, 5V, SDA, SCL);
+  - the M5-Bus 3V3 pin (`M5BUS_3V3_L3B`, from a TPAP7343 3.3V regulator, U10);
+  - Port A's own 3.3V regulator (`GROVE_3V3_L3B`, U1) and its **TXS0102 level shifter (U2)**. The M5-Bus also has TXS0102s on the same 3.3V rail for its buffered SDA/SCL (U12) and G27/G28 (U13).
+- **Port A's SDA and SCL are 3.3V signals.** The TXS0102 translates 3.3V (`3V3_L2`, G2/G3) to 3.3V (`GROVE_3V3_L3B`). It isolates the internal bus; it does not shift to 5V. Port A therefore cannot pull G2/G3 to 5V.
+- **With `BOOST_EN` off, Port A is cut off from the bus and the M5-Bus 3V3 pin is unpowered.** The SHT31-D stops answering until the power is switched on (tested).
+- **The M5PM1 keeps `BOOST_EN` across resets** (it was seen both on, 0x1F, and off, 0x17, at boot). `Board::Initialise()` therefore switches it off, and the application switches it on when it needs the sensors. `ExternalPowerOn()` waits 50 ms for the rails and shifters to settle; Phase 3 may shorten this.
+- **Timing, measured 2026-12-10:**
+  - **Re-enable lockout.** The M5PM1 acknowledges a `PWR_CFG` write but ignores `BOOST_EN` = 1 for about 30–40 ms after `BOOST_EN` = 0. `SetExternalPower()` reads the register back and repeats the write every 10 ms (up to 50 times) until the bit matches; the log records the attempt count.
+  - **Discharge.** After switching off, the sensor keeps answering for about 160 ms while the rail's capacitors discharge. Do not treat "off" as immediate, for example when power-cycling a sensor to recover it.
+- **Sensor wiring:** power 3.3V sensors from the M5-Bus 3V3 pin and connect I2C through Port A (2026-12-09: an SHT31-D wired this way reads correctly at 0x44). A sensor may be powered from Port A's 5V pin only if its module regulates down and pulls SDA/SCL up to 3.3V: a bare SHT31 at 5V needs a logic high of 0.7 × VDD = 3.5V, more than Port A drives.
 
 **ESP32-C5 constraints (from the datasheet; check against the board in Phase 0):**
 - Only the LP GPIOs (GPIO0–6) work while the main core is in deep sleep. The ADC is on GPIO1–6.
@@ -43,7 +55,7 @@ Every environmental sensor in `Sensors.ods`, plus the support parts that matter 
 
 | Inventory part | Qty | Measures | Registry component(s) | Notes |
 |---|---|---|---|---|
-| BME280 (Adafruit ×3, SparkFun ×2) | 5 | T, RH, P | `esp-idf-lib/bmp280` 1.0.9 (MIT; handles BMP280 and BME280), `espressif/bme280` 0.1.1, `k0i05/esp_bmp280` 1.2.7 | The esp-idf-lib driver is actively maintained (Nov 2026) |
+| BME280 (Adafruit ×3, SparkFun ×2) | 5 | T, RH, P | `esp-idf-lib/bmp280` 1.0.9 (MIT; handles the BME280 despite its name), `espressif/bme280` 0.1.1, `k0i05/esp_bmp280` 1.2.7 | The esp-idf-lib driver is actively maintained (Nov 2026) |
 | SHT31-D (Adafruit) | 1 | T, RH | `esp-idf-lib/sht3x` 1.0.9 (BSD-3), `espressif/sht3x` 0.3.0, `hpbare/sht3x` 2.0.0, `achimpieters/esp32-sht3x` | Most used: about 8k downloads |
 | SI7021 (SparkFun) | 1 | T, RH | `esp-idf-lib/si7021` 1.0.9 | The same driver covers Si7013, Si7020, Si7021, HTU2xD and SHT2x |
 | SI7020 (Tessel) | 1 | T, RH | `esp-idf-lib/si7021` | |
@@ -100,7 +112,7 @@ Notes:
 
 There are no conflicts. Note that the SparkFun BME280 defaults to 0x77 and needs its jumper cut to move to 0x76.
 
-**Cable length.** The sensor head sits in a radiation shield, typically 1–3 m from the controller. Run the bus at 100 kHz. If the edges are poor, add one of the two **LTC4311 active I2C terminators** from the inventory at the far end.
+**Cable length.** The sensor head sits in a radiation shield, typically 1–3 m from the controller. Run the bus at 100 kHz. If the edges are poor, add one of the two **LTC4311 active I2C terminators** from the inventory at the far end. Port A's I2C passes through a TXS0102 (§2), whose auto-direction design is sensitive to bus capacitance and to strong external pull-ups. Check it with the full cable, sensor pull-ups and the LTC4311 together before Phase 5.
 
 ## 4. System architecture
 
@@ -117,7 +129,7 @@ There are no conflicts. Note that the SparkFun BME280 defaults to 0x77 and needs
                                  │
  Anemometer (reed) ──── LP GPIO ─┤        ┌─────────────────────────────┐
  Rain bucket (reed) ─── LP GPIO ─┼───────►│  M5Stack ToughC5 (ESP32-C5) │── Wi-Fi ──► MQTT broker
- Sensor power switch ◄─── GPIO ──┘        │  M5PM1 / M5IOE1 / RX8130CE  │── UART ──► Grove LoRa-E5 ──► LoRaWAN (later)
+ Sensor power switch ◄ BOOST_EN ─┘        │  M5PM1 / M5IOE1 / RX8130CE  │── UART ──► Grove LoRa-E5 ──► LoRaWAN (later)
                                           │  flash: offline backup      │
                                           └──────────────┬──────────────┘
                                          18650 Li-ion (MX1.25) ◄── solar charger
@@ -130,7 +142,7 @@ There are no conflicts. Note that the SparkFun BME280 defaults to 0x77 and needs
 | I2C SDA / SCL | G2 / G3 | Fixed by the board |
 | Anemometer pulse | LP GPIO, for example G4 | Must be LP-capable (GPIO0–6) |
 | Rain pulse | LP GPIO, for example G5 | Must be LP-capable; also a deep-sleep wake source |
-| Sensor power enable (vane divider, ML8511 EN) | G6, or G27 or G28 | Any GPIO, held low in sleep |
+| Sensor power (sensor 3V3, vane divider, ML8511) | M5PM1 `BOOST_EN`, no GPIO | Sensors powered from the M5-Bus 3V3 pin are switched with the rest of `5V_INOUT` (§2). Tie ML8511 EN to its supply. G6, G27 or G28 stay free. |
 | LoRa-E5 UART TX / RX | UART port on the HY2.0 board | Pins to be confirmed on the expansion board |
 | Spare ADC | G1 | Battery or solar voltage, if the M5PM1 ADC is not enough |
 
@@ -287,7 +299,7 @@ Automated tests run on a bench rig controlled by a **Raspberry Pi**, with Python
 
 **Sensor simulator (second ESP32, proposed).** A second ESP32, running its own small ESP-IDF firmware (`Tests/Simulator/`), produces known inputs so tests are deterministic and can cover cases that are hard to produce with real sensors.
 - **Wind and rain pulses.** Open-drain outputs that mimic a reed switch closing to ground against the station's pull-up. They are generated with the RMT peripheral or timers, so frequency, duty cycle, gust profiles, contact bounce and rain tip bursts are exact. This replaces the signal generator in Phase 2 and tests the LP-core counter across deep sleep, which a person turning the anemometer cannot do repeatably.
-- **Wind vane and UV (analog).** A 12-bit DAC (for example an MCP4728 quad DAC on the simulator's own I2C bus) drives ADS1115 channels A0 and A1 in place of the vane divider and the ML8511. Tests step through the 16 vane positions, between-position and open or short faults, and UV levels. The simulator watches the station's sensor power enable line and only drives the outputs while it is on, which also checks that the firmware powers the sensors.
+- **Wind vane and UV (analog).** A 12-bit DAC (for example an MCP4728 quad DAC on the simulator's own I2C bus) drives ADS1115 channels A0 and A1 in place of the vane divider and the ML8511. Tests step through the 16 vane positions, between-position and open or short faults, and UV levels. The simulator watches the station's switched sensor 3V3 rail (M5-Bus 3V3 pin) and only drives the outputs while it is on, which also checks that the firmware powers the sensors.
 - **I2C sensors, in two stages.**
   1. Real SHT31-D, BME280 and TSL2591 on the bench, with their supply or bus connection switched by the simulator (an I2C switch such as the TCA9548A, or a load switch). This injects "sensor missing" and "sensor dropped out mid-read" faults.
   2. Optional, later: the simulator emulates the sensors as I2C targets at their addresses, returning scripted values and faults (NACK, bad CRC, stuck or out-of-range readings). This needs a spike first: ESP32 I2C target mode must answer reads quickly enough on the shared bus, and the BME280 emulation must supply calibration data and raw values that compensate to the wanted readings.
@@ -320,12 +332,29 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 ## 6. Implementation phases
 
 ### Phase 0: bring-up and risk spikes (1–2 weeks)
-1. ~~Set up ESP-IDF 6.1.1, the build and flash scripts, and CLion and VSCode; prove USB-JTAG and USB-serial access to the board.~~ Done 2026-12-07. Next: an I2C-scan project.
-2. Confirm all four internal I2C devices respond.
+1. ~~Set up ESP-IDF 6.1.1, the build and flash scripts, and CLion and VSCode; prove USB-JTAG and USB-serial access to the board.~~ Done 2026-12-07.
+2. ~~Confirm all four internal I2C devices respond.~~ Done 2026-12-09: touch 0x2E, RTC 0x32, M5IOE1 0x4F and M5PM1 0x6E all answer a probe on G2/G3 at 100 kHz.
 3. **Spike R1 (shared I2C bus).** The M5PM1 and M5IOE1 libraries use `espressif/i2c_bus`, and the sensors use `esp-idf-lib/i2cdev`. Prove that they share **one** `i2c_master` bus handle: either i2cdev creates the bus and hands the handle to i2c_bus, or the reverse. Also prove that nothing pulls in the legacy `driver/i2c.h`.
+   Done 2026-12-09, in the `board_toughc5` component:
+   - **i2cdev creates and owns the bus.** A probe through a temporary `i2c_dev_t` creates it (i2cdev creates buses lazily), then `i2cdev_get_shared_handle()` gives the `i2c_master_bus_handle_t` to `M5PM1::begin(bus, 0x6E)` and `M5IOE1::begin(bus, 0x4F)`. The M5 libraries then use `i2c_master` directly; `espressif/i2c_bus` is pulled in as a dependency but its bus is never created.
+   - On the board: M5PM1 reports ID 0x50, SW 'T', Vbat 4152 mV, Vin 5276 mV; M5IOE1 reports UID 0x98C4, firmware 'W'. An `sht3x` descriptor on the same port reuses the bus (no sensor attached, so it answers `ESP_ERR_INVALID_RESPONSE` as expected), and the M5 chips still read correctly afterwards.
+   - No object includes `driver/i2c.h` (checked with `ninja -t deps`) and no legacy symbol (`i2c_driver_install`, `i2c_param_config`) is linked. `CONFIG_I2CDEV_USE_LEGACY_DRIVER` and `CONFIG_I2C_BUS_BACKWARD_CONFIG` stay off in `sdkconfig.defaults`.
+   - Things to remember: **M5IOE1's library default address is 0x6F**, but it is 0x4F on the ToughC5, so the address must always be passed. Start M5IOE1 with `M5IOE1_INT_MODE_DISABLED`; its default polling mode starts a task. **esp-idf-lib drivers pick their own speed** (sht3x asks for 1 MHz): set `i2c_dev.cfg.master.clk_speed` to 100 kHz after `*_init_desc()` (risk R7).
+   - **All the bench sensors on the shared bus** (2026-12-10). The self-test now runs every esp-idf-lib driver the station uses (`sht3x`, `bmp280`, `tsl2591`, `ads111x`) on the i2cdev bus, after the M5 drivers, with the sensors powered from the switched M5-Bus 3V3 rail and I2C through Port A. Every check passed on each of five runs, with no I2C errors or retries:
+
+     | Sensor | Address | Reading (indoors) |
+     |---|---|---|
+     | SHT31-D | 0x44 | 20.8 °C, 59.6 %RH |
+     | BME280 (forced mode) | 0x77 | 21.3 °C, 1006.7 hPa, 52.6 %RH |
+     | TSL2591 | 0x29 | 176–192 lux |
+     | ADS1115, A1 = ML8511 | 0x48 | 1.012 V (the ML8511's no-UV output) |
+
+     The ADS1115's unwired inputs float at about 0.59 V. All the sensors leave the bus when `BOOST_EN` is switched off (after up to 80 ms here).
+   - The self-test checks the BME280's chip ID (0x60), because the driver also accepts chips without a humidity sensor.
+   - **The BME280 reads warmer and drier than the SHT31-D.** Straight after it was fitted it read about 1.5 °C warmer (still warm from handling); once settled the gap was 0.45 °C (21.27 °C against 20.83 °C) and the humidity was about 7 %RH lower (52.6 against 59.6 %RH). The temperature gap is within the BME280's ±1 °C. The 0.45 °C accounts for only about 1.5 %RH of the humidity gap, and the rest is beyond the two parts' combined tolerance (±3 and ±2 %RH), so repeat the comparison over a longer period before trusting either part's humidity; a salt-bottle check would settle which one is right. Both results support using the SHT31-D for temperature and humidity, with the BME280 as a cross-check (§3.2).
 4. **Spike R2 (LP GPIO access).** Find out which of G0, G1 and G4–G6 can physically be reached on the internal expansion board, and the pinout of its GPIO and UART HY2.0 ports.
-5. **Spike R3 (sleep current).** Turn off the LCD, backlight and SD through M5IOE1, enter deep sleep, and measure the current with the Joulescope. Compare this with the M5PM1 shutdown mode (10 µA) using an RTC alarm wake.
-6. Add a README and CI (GitHub Actions: `./build.sh` for esp32c5). The git repository, MIT licence and build scripts are already in place.
+5. **Spike R3 (sleep current).** Turn off the LCD, backlight and SD through M5IOE1, enter deep sleep, and measure the current with the Joulescope. Compare this with the M5PM1 shutdown mode (10 µA) using an RTC alarm wake. Also measure the cost of the external rail: `BOOST_EN` on with the sensors idle, and the energy of one power-on, settle and read. On battery the sensors' 3.3V is made by boosting the cell to 5V and regulating it down again.
+6. ~~Add a README and CI (GitHub Actions: `./build.sh` for esp32c5).~~ Done 2026-12-10: `.github/workflows/build.yml` runs `./build.sh` in the `espressif/idf:v6.1.1` container on every pull request and every push to `main` (and by hand), with warnings as errors. It adds the `idf.py size` report to the job summary and keeps the firmware images, ELF, map and flash arguments as an artifact for 14 days. The image tag must change with the project's ESP-IDF version. `.github/workflows/checks.yml` runs `run-checks.sh` (cppcheck and clang-format) and `clang-tidy.sh` in the same image; any finding fails the job.
 7. **Develop test scripts** (Python, in a `Tests/` directory, run on the Raspberry Pi test rig in §5.2), extended in each later phase:
    - **On-target tests** with `pytest-embedded` (`pytest-embedded-idf`, `pytest-embedded-serial-esp`): flash a build, capture the boot log and console output, and check for expected lines and the absence of errors and panics. A test build can run self-checks (I2C scan, sensor reads, LP counter) and print the results for the script to check.
    - **Host tests** for logic that does not need the hardware, such as `wx_calc` (vane lookup, dew point, MSL reduction, UV index) and the record and payload encoding. Run them in CI.
@@ -336,9 +365,13 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 **Exit criteria:** the sensors and PMIC share the bus, LP pins are identified, and baseline sleep current is known.
 
 ### Phase 1: sensors on the bench (1–2 weeks)
-1. Add the SHT31-D, BME280 and TSL2591 drivers through `idf_component.yml`, behind the `sensors/` interface.
-2. Add the ADS1115: channel A0 = vane, A1 = ML8511, A2 = 3V3 reference (ratiometric UV reading), A3 = spare.
-3. Add the switched sensor power rail (vane divider and ML8511 EN).
+1. Put the SHT31-D, BME280 and TSL2591 drivers (already added and proven in the Phase 0 self-test) behind the `sensors/` interface. Things found in Phase 0 for the adapters:
+   - Set each `i2c_dev.cfg.master.clk_speed` to 100 kHz after `*_init_desc()`. `ads111x_init_desc()` is the exception: it keeps a speed set before the call and only fills in its 1 MHz default when none is set.
+   - Wait at least 1 ms between `sht3x_init()` (which sends Clear Status) and the first measurement, or the SHT3x NACKs the second command.
+   - `bmp280_init()` also accepts chips without a humidity sensor and then returns humidity as 0, so the adapter must check that `id` is 0x60 (BME280).
+   - `tsl2591_init()` waits for the first integration cycle (100 ms by default), so the first reading is valid. Power the TSL2591 down after reading it.
+2. Add the ADS1115: channel A0 = vane, A1 = ML8511, A2 = 3V3 reference (ratiometric UV reading), A3 = spare. The bench ADS1115 is wired this way (ML8511 on A1). The ML8511 reads about 1.0 V with no UV, as the datasheet says.
+3. Put the vane divider and ML8511 on the switched M5-Bus 3V3 rail (`BOOST_EN`, §2). Check that the 50 ms settle time is enough for every sensor, and that each one is powered off between wakes.
 4. Write `wx_calc` with unit tests on the host: vane lookup table, dew point, MSL reduction, UV index.
 5. Add a serial console command that prints all readings.
 6. Build the sensor simulator (§5.2): wind and rain pulse outputs, the DAC for the vane and UV, and the command protocol with its Python wrapper. Add the switched I2C sensor connection for fault injection.
@@ -387,14 +420,14 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 
 | ID | Risk | Mitigation |
 |---|---|---|
-| R1 | The PMIC/IO-expander libraries (`i2c_bus`) and the sensor drivers (`i2cdev`) each try to create the I2C bus, or one of them uses the legacy driver. | Phase 0 spike. i2cdev 2.3 supports sharing its `i2c_master` bus handle. As a last resort, write thin register-level drivers for M5PM1 and M5IOE1 on i2cdev. |
+| R1 | The PMIC/IO-expander libraries (`i2c_bus`) and the sensor drivers (`i2cdev`) each try to create the I2C bus, or one of them uses the legacy driver. | **Closed 2026-12-09.** i2cdev owns the bus and hands its `i2c_master` handle to the M5PM1 and M5IOE1 drivers; no legacy driver is built or linked (Phase 0, step 3). |
 | R2 | LP-capable GPIOs (0–6) cannot be reached from outside the case. | Option B sampling, or route signals through an M5-Bus header inside the case. |
 | R3 | Board deep-sleep current is much higher than the SoC alone, because of PMIC rails. | Measure in Phase 0. Consider the M5PM1 shutdown mode with RTC wake, plus an external low-power counter (for example a small MCU or counter IC) for wind and rain. |
 | R4 | The ToughC5 case is only splash-resistant. | Mount it in a ventilated secondary IP65 box or under an eave. Desiccant and conformal coating are optional. |
 | R5 | Li-ion charging below 0 °C. | Use a solar charger with a battery-temperature cut-off, and shelter the 18650. |
 | R8 | The flash backup fills during a long outage, or is written during a brown-out. | LittleFS (power-loss safe), batched writes, deletion of files already sent, and oldest-first discard with a reported count if the partition fills. |
 | R6 | The light and UV sensors saturate or drift under real sunlight. | Use a diffuser plus calibration. Upgrade to an LTR390 later. |
-| R7 | I2C over a long cable. | 100 kHz, twisted pairs, the LTC4311 terminator, and a short cable to the shield. |
+| R7 | I2C over a long cable, through Port A's TXS0102 level shifter. | 100 kHz, twisted pairs, the LTC4311 terminator, and a short cable to the shield. Test the TXS0102 with the real cable and pull-ups; if it misbehaves, use the M5-Bus SDA/SCL pair that is wired straight to G2/G3, with no TXS0102 (confirm which pair on the schematic first). |
 
 ## 8. Decisions
 

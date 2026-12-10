@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS "main.cpp"
     INCLUDE_DIRS "."
+    PRIV_REQUIRES board_toughc5 esp_driver_i2c esp-idf-lib__sht3x esp-idf-lib__bmp280 esp-idf-lib__tsl2591 esp-idf-lib__ads111x
 )
 
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/WarningsAsErrors.cmake)

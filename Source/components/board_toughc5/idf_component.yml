@@ -1,0 +1,5 @@
+dependencies:
+  idf: ">=6.1"
+  m5stack/m5pm1: "^1.0.7"
+  m5stack/m5ioe1: "^1.0.9"
+  esp-idf-lib/i2cdev: "^2.3.0"

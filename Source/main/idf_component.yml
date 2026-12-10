@@ -1,0 +1,6 @@
+dependencies:
+  idf: ">=6.1"
+  esp-idf-lib/sht3x: "^1.0.9"
+  esp-idf-lib/bmp280: "^1.0.9"
+  esp-idf-lib/tsl2591: "^1.0.9"
+  esp-idf-lib/ads111x: "^1.2.2"

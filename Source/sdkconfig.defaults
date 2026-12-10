@@ -32,3 +32,13 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 #   Store a core dump in the coredump partition when the firmware crashes.
 #
 CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+
+#
+#   I2C: everything uses the new i2c_master driver on one shared bus (Plan.md risk R1).
+#   i2cdev owns the bus on G2/G3; espressif/i2c_bus must not fall back to the legacy
+#   driver.
+#
+# CONFIG_I2CDEV_USE_LEGACY_DRIVER is not set
+CONFIG_I2CDEV_DEFAULT_SDA_PIN=2
+CONFIG_I2CDEV_DEFAULT_SCL_PIN=3
+# CONFIG_I2C_BUS_BACKWARD_CONFIG is not set

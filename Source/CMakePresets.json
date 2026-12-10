@@ -6,7 +6,7 @@
       "displayName": "Debug-ESP-IDF 6.1.1",
       "description": "ESP-IDF 6.1.1 debug build for the ESP32-C5 (M5Stack ToughC5). Builds into Source/build, shared with build.sh and idf.py. In CLion, needs a toolchain named \"ESP-IDF 6.1.1\" whose environment file is ~/.espressif/tools/activate_idf_v6.1.1.sh.",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build",
+      "binaryDir": "build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "IDF_TARGET": "esp32c5"

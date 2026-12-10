@@ -1,12 +1,15 @@
 # ToughC5 Weather Station
 
+[![Build](https://github.com/NevynUK/ToughC5-Weather-Station/actions/workflows/build.yml/badge.svg)](https://github.com/NevynUK/ToughC5-Weather-Station/actions/workflows/build.yml)
+[![Checks](https://github.com/NevynUK/ToughC5-Weather-Station/actions/workflows/checks.yml/badge.svg)](https://github.com/NevynUK/ToughC5-Weather-Station/actions/workflows/checks.yml)
+
 An open-source, solar-powered weather station built on the
 [M5Stack ToughC5](https://docs.m5stack.com/en/core/ToughC5) (ESP32-C5). It runs on a battery, spends most of its
 time in deep sleep, and wakes at intervals to read its sensors and publish the readings to an MQTT broker over Wi-Fi.
 If the network is not available, readings are stored in the internal flash and sent once the link returns.
 
-> **Status:** early development. The plan is written and the development environment is working on the hardware.
-> Sensor bring-up (Phase 0 of the plan) is next.
+> **Status:** early development. Phase 0 of the plan (bring-up) is under way: the board and all the bench sensors work
+> on the shared I2C bus, and every pull request is built by CI.
 
 ## Measurements
 
@@ -40,7 +43,9 @@ If the network is not available, readings are stored in the internal flash and s
 | [`Documentation/DevelopmentEnvironment.md`](Documentation/DevelopmentEnvironment.md) | Tool set-up, building, flashing, debugging, and flash backup and restore |
 | [`Source/`](Source/README.md) | ESP-IDF 6.1.1 firmware project (C++) |
 | `build.sh`, `flash.sh` | Build and flash scripts (serial or JTAG) |
-| `tools/` | Wrappers for OpenOCD, GDB and clangd, used by the scripts and the IDEs |
+| `run-checks.sh`, `clang-tidy.sh` | Code checks: cppcheck and clang-format, and clang-tidy |
+| `tools/` | Wrappers for OpenOCD, GDB and clangd, used by the scripts and the IDEs, and the clang-tidy helpers |
+| `.github/workflows/` | CI: builds the firmware and runs the code checks on every pull request and push to `main` |
 | `Backups/` | Scripts that back up and restore the board's flash; the images themselves are not committed |
 | `.vscode/`, `.idea/` | VSCode and CLion project configuration |
 | `Sensors.ods` | Inventory of the available sensors |
