@@ -1,0 +1,40 @@
+menu "Weather station"
+
+    choice WEATHER_STATION_APPLICATION
+        prompt "Application"
+        default WEATHER_STATION_APP_SELF_TEST
+        help
+            Which application app_main() runs.  Both are always compiled, so CI and the code
+            checks cover them whichever is selected.
+
+        config WEATHER_STATION_APP_SELF_TEST
+            bool "Phase 0 self-test"
+            help
+                Scan the I2C bus, read every sensor once and log PASS/FAIL lines.
+
+        config WEATHER_STATION_APP_POWER_TEST
+            bool "Power measurement (spike R3)"
+            help
+                Power the sensors, read them, log the readings, switch the sensors off and deep
+                sleep; repeat on every wake.
+    endchoice
+
+    config WEATHER_STATION_POWER_TEST_SLEEP_S
+        int "Deep sleep time (seconds)"
+        depends on WEATHER_STATION_APP_POWER_TEST
+        range 1 86400
+        default 60
+        help
+            How long the power test sleeps between measurements.
+
+    config WEATHER_STATION_POWER_TEST_WAIT_FOR_USB
+        bool "Wait for the USB console after each wake"
+        depends on WEATHER_STATION_APP_POWER_TEST
+        default y
+        help
+            The USB-Serial/JTAG disconnects in deep sleep and output written before the host
+            has reconnected is lost.  With this on, each wake on USB power (the M5PM1 reads
+            Vin of 4.5 V or more) waits up to 3 s for the host to reconnect, then 1 s more for
+            it to reopen the serial port, before measuring.  On battery there is no wait, so
+            Joulescope measurements are not affected.
+endmenu
