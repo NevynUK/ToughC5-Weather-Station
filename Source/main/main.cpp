@@ -354,9 +354,9 @@ static bool ProbeTsl2591(i2c_master_bus_handle_t bus)
 }
 
 //
-//  ADS1115: one single-shot conversion of each input against GND at +-4.096 V.  A0 has the
-//  ML8511 UV sensor; A1 to A3 are not wired yet.  Only the conversions are checked, not the
-//  values.
+//  ADS1115: one single-shot conversion of each input against GND at +-4.096 V.  A1 has the
+//  ML8511 UV sensor; A0 (wind vane), A2 (3V3 reference) and A3 are not wired yet.  Only the
+//  conversions are checked, not the values.
 //
 static bool ProbeAds1115(i2c_master_bus_handle_t bus)
 {
@@ -414,14 +414,14 @@ static bool ProbeAds1115(i2c_master_bus_handle_t bus)
             break;
         }
         const float volts = static_cast<float>(raw) * ADS1115_FULL_SCALE_V / ADS1115_COUNTS;
-        if (input == ADS111X_MUX_0_GND)
+        if (input == ADS111X_MUX_1_GND)
         {
             float uv = (volts - ML8511_ZERO_V) * ML8511_FULL_MW_PER_CM2 / (ML8511_FULL_V - ML8511_ZERO_V);
             if (uv < 0.0F)
             {
                 uv = 0.0F;
             }
-            ESP_LOGI(TAG, "ADS1115 at 0x%02" PRIX8 ": A0 = %" PRId16 " (%.3f V), ML8511 UV about %.2f mW/cm2",
+            ESP_LOGI(TAG, "ADS1115 at 0x%02" PRIX8 ": A1 = %" PRId16 " (%.3f V), ML8511 UV about %.2f mW/cm2",
                      address, raw, volts, uv);
         }
         else

@@ -347,7 +347,7 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
      | SHT31-D | 0x44 | 20.8 °C, 59.6 %RH |
      | BME280 (forced mode) | 0x77 | 21.3 °C, 1006.7 hPa, 52.6 %RH |
      | TSL2591 | 0x29 | 176–192 lux |
-     | ADS1115, A0 = ML8511 | 0x48 | 1.012 V (the ML8511's no-UV output) |
+     | ADS1115, A1 = ML8511 | 0x48 | 1.012 V (the ML8511's no-UV output) |
 
      The ADS1115's unwired inputs float at about 0.59 V. All the sensors leave the bus when `BOOST_EN` is switched off (after up to 80 ms here).
    - The self-test checks the BME280's chip ID (0x60), because the driver also accepts chips without a humidity sensor.
@@ -370,7 +370,7 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
    - Wait at least 1 ms between `sht3x_init()` (which sends Clear Status) and the first measurement, or the SHT3x NACKs the second command.
    - `bmp280_init()` also accepts chips without a humidity sensor and then returns humidity as 0, so the adapter must check that `id` is 0x60 (BME280).
    - `tsl2591_init()` waits for the first integration cycle (100 ms by default), so the first reading is valid. Power the TSL2591 down after reading it.
-2. Add the ADS1115: channel A0 = vane, A1 = ML8511, A2 = 3V3 reference (ratiometric UV reading), A3 = spare. **On the bench the ML8511 is on A0**; decide whether to keep that wiring and move the vane to A1, or rewire. The ML8511 reads about 1.0 V with no UV, as the datasheet says.
+2. Add the ADS1115: channel A0 = vane, A1 = ML8511, A2 = 3V3 reference (ratiometric UV reading), A3 = spare. The bench ADS1115 is wired this way (ML8511 on A1). The ML8511 reads about 1.0 V with no UV, as the datasheet says.
 3. Put the vane divider and ML8511 on the switched M5-Bus 3V3 rail (`BOOST_EN`, §2). Check that the 50 ms settle time is enough for every sensor, and that each one is powered off between wakes.
 4. Write `wx_calc` with unit tests on the host: vane lookup table, dew point, MSL reduction, UV index.
 5. Add a serial console command that prints all readings.
