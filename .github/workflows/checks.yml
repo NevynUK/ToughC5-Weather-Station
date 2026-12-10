@@ -1,0 +1,92 @@
+#
+#   Static checks on the firmware's own sources (Source/main and Source/components):
+#
+#     run-checks.sh   cppcheck, and clang-format against .clang-format
+#     clang-tidy.sh   clang-tidy with the checks in .clang-tidy; any issue fails the job
+#
+#   Both run in the same ESP-IDF image as the build, so clang-format and clang-tidy come from
+#   the esp-clang package a developer gets by activating ESP-IDF 6.1.1.  cppcheck comes from
+#   the image's Ubuntu packages, so it can be older than a developer's and report less.
+#
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  format-and-cppcheck:
+    name: cppcheck and clang-format
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      #
+      #   The repository uses SHA-256 object IDs, which actions/checkout supports from v6.1.0
+      #   and v7.0.1.
+      #
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install cppcheck and esp-clang
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends cppcheck > /dev/null
+          python "$IDF_PATH/tools/idf_tools.py" install esp-clang > /dev/null
+
+      - name: Run cppcheck and clang-format
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          ./run-checks.sh
+
+  clang-tidy:
+    name: clang-tidy
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Cache managed components
+        uses: actions/cache@v6
+        with:
+          path: Source/managed_components
+          key: managed-components-${{ hashFiles('Source/dependencies.lock') }}
+
+      - name: Install esp-clang
+        run: python "$IDF_PATH/tools/idf_tools.py" install esp-clang > /dev/null
+
+      #
+      #   clang-tidy only needs the compile commands, which CMake writes when it configures
+      #   the project, so nothing is built.
+      #
+      - name: Configure
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          ./build.sh --configure
+
+      - name: Run clang-tidy
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          ./clang-tidy.sh --fail --summary --jobs="$(nproc)"

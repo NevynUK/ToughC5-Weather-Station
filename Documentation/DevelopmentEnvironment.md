@@ -36,6 +36,26 @@ All scripts are in the repository root and work from any directory.
 
 Both scripts take `--help` and `--dryrun`, which prints the commands without running them.
 
+### Code checks
+
+Two scripts check the project's own sources (`Source/main` and `Source/components`). CI runs both on every pull request (`.github/workflows/checks.yml`), so run them before pushing.
+
+| Command | What it does |
+|---|---|
+| `./run-checks.sh` | cppcheck, then clang-format against `.clang-format`. Fails on any cppcheck finding or badly formatted file |
+| `./run-checks.sh --fix` | cppcheck, then reformat the files in place |
+| `./clang-tidy.sh` | clang-tidy with the checks in `.clang-tidy`; lists the issues |
+| `./clang-tidy.sh --summary` | Also count the issues by check and by file |
+| `./clang-tidy.sh --fix` | Apply the fixes clang-tidy offers; review them and run both scripts again |
+| `./clang-tidy.sh --checks='-*,modernize-use-nodiscard' 'board_toughc5/'` | Run chosen checks on the files matching a pattern |
+| `./clang-tidy.sh --fail` | Exit with status 1 on any issue (what CI runs) |
+
+- **Activate ESP-IDF first.** `clang-format`, `clang-tidy` and `run-clang-tidy` then come from its esp-clang package (LLVM 21), the same versions CI uses. clang-format versions can disagree about the same code. cppcheck is not part of ESP-IDF: install it with Homebrew (`brew install cppcheck`). CI uses Ubuntu's package, which is older (2.13 against 2.22) and may report less.
+- **clang-tidy needs a build database.** It reads `Source/build/compile_commands.json`, so build or run `./build.sh --configure` first. `tools/clang-tidy/make_database.py` rewrites the GCC commands for clang in `Source/build/clang-tidy-database`: it drops GCC-only options, expands the toolchain's `cxxflags` file and adds the picolibc and libstdc++ header directories that GCC reports. The script warns when the build database looks out of date.
+- **cppcheck** runs with the `warning`, `style`, `performance` and `portability` checks. `useStlAlgorithm` is suppressed, because clang-tidy's `readability-use-anyofallof` covers the same loops. Suppress a single finding inline with `// cppcheck-suppress <id>`.
+
+The scripts are adapted from the Meadow-ESP32 project.
+
 `idf.py` picks up the `Debug-ESP-IDF 6.1.1` preset from `Source/CMakePresets.json`, so command-line builds are configured the same way as CLion's.
 
 **JTAG or serial?** The serial route is the default and is what `idf.py flash` uses. The JTAG route is what the debug configurations use before a session. It is also the fallback when esptool cannot reset the chip into its bootloader (for example, when the firmware has reconfigured the USB pins).
