@@ -31,8 +31,12 @@ jobs:
         shell: bash
 
     steps:
+      #
+      #   The repository uses SHA-256 object IDs, which actions/checkout supports from v6.1.0
+      #   and v7.0.1 (earlier versions create a SHA-1 repository and cannot fetch the commit).
+      #
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       #
       #   The checkout belongs to a different user from the container's, and ESP-IDF runs git
@@ -42,7 +46,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Cache managed components
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: Source/managed_components
           key: managed-components-${{ hashFiles('Source/dependencies.lock') }}
@@ -63,7 +67,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload firmware
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: firmware-${{ github.sha }}
           retention-days: 14
