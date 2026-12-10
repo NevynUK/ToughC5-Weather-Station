@@ -36,6 +36,44 @@ All scripts are in the repository root and work from any directory.
 
 Both scripts take `--help` and `--dryrun`, which prints the commands without running them.
 
+### Applications
+
+The firmware holds two applications, chosen in `./build.sh --menuconfig` under **Weather station → Application**. Both are always compiled, so CI and the code checks cover them whichever is selected; the choice is kept in `Source/sdkconfig`, which is not committed.
+
+| Application | What it does |
+|---|---|
+| Phase 0 self-test (default) | Scans the I2C bus, reads every sensor once and logs `PASS`/`FAIL` lines (`SelfTest.cpp`) |
+| Power measurement (spike R3) | On each wake: switches the external power on, reads every sensor, logs the readings and timings, switches the power off and deep sleeps (`PowerTest.cpp`) |
+
+Power measurement settings, in the same menu:
+
+- **Deep sleep time:** 60 s by default.
+- **Wait for the USB console after each wake:** on by default. The USB-Serial/JTAG drops off the bus during deep sleep, and anything logged before the host has reconnected is lost. With this on, each wake on USB power waits up to 3 s for the host, then 1 s more for it to reopen the port. The wait is skipped when the M5PM1 reads Vin below 4.5 V (it reads 0 mV on the battery alone), so it does not affect Joulescope measurements.
+
+Before each sleep the power test switches off the sensors' external power and, through the M5IOE1, the LCD, backlight and microSD slot, as the deployed station will. `Board::Initialise()` switches the display and microSD off too.
+
+While the board sleeps there is no serial port, so `flash.sh` fails with "No such file or directory". Flash while the board is awake: wait for the port to appear, then flash at once (esptool resets the chip into download mode over USB). A serial monitor has to reopen the port after every wake.
+
+### Power measurement with the Joulescope
+
+`Tests/Power/capture.py` records the supply current with a Joulescope (JS110 or later) in series with the battery, logs the firmware's UART console alongside, and reports the sleep current, each wake's length, charge and energy, the cycle period, the average current and a battery life estimate. Set up the Python environment once:
+
+```bash
+python3 -m venv Tests/.venv
+Tests/.venv/bin/pip install -r Tests/requirements.txt
+```
+
+Then, with the power measurement application flashed and the board on the battery (USB unplugged, so nothing else powers it):
+
+```bash
+Tests/.venv/bin/python Tests/Power/capture.py --duration 1800 --serial /dev/cu.usbserial-XXXX
+```
+
+- Close the Joulescope UI first: only one program can use the device.
+- Each capture goes to `Tests/Power/Captures/<date-time>/` (not committed): `samples.npz` (current and voltage at 10 kHz by default), `uart.log` (console lines with the time since the first sample), `summary.txt` and `summary.json`, and the plots `current.png` (the whole capture) and `wake.png` (one wake).
+- The wake threshold is chosen from the capture: between the sleep level and the awake level on a log scale. Override it with `--wake-threshold` (amps). `Tests/Power/analyse.py <capture directory>` re-runs the analysis on a saved capture.
+- The UART console is the ESP32-C5's UART0 (G11 and G12, 115200 baud); a USB-to-serial adapter on those pins shows the log while the USB is unplugged.
+
 ### Code checks
 
 Two scripts check the project's own sources (`Source/main` and `Source/components`). CI runs both on every pull request (`.github/workflows/checks.yml`), so run them before pushing.

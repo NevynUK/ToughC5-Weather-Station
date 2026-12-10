@@ -1,0 +1,9 @@
+#
+#   Python packages for the test scripts in Tests/.  Set up with:
+#       python3 -m venv Tests/.venv
+#       Tests/.venv/bin/pip install -r Tests/requirements.txt
+#
+joulescope>=1.7
+pyserial>=3.5
+numpy>=2.0
+matplotlib>=3.9

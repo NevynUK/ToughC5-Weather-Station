@@ -53,3 +53,9 @@ secrets.h
 #
 Backups/*.bin
 Backups/*.sha256
+
+#
+#   Python test environment and Joulescope captures (large; summaries are copied into the plan).
+#
+Tests/.venv/
+Tests/Power/Captures/
