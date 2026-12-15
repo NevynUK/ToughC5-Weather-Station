@@ -42,3 +42,10 @@ CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 CONFIG_I2CDEV_DEFAULT_SDA_PIN=2
 CONFIG_I2CDEV_DEFAULT_SCL_PIN=3
 # CONFIG_I2C_BUS_BACKWARD_CONFIG is not set
+
+#
+#   LVGL (Plan.md §5.3): only the Montserrat sizes the screens use.  The default 14 is
+#   always built in.
+#
+CONFIG_LV_FONT_MONTSERRAT_24=y
+CONFIG_LV_FONT_MONTSERRAT_32=y

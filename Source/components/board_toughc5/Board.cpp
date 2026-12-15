@@ -76,9 +76,16 @@ esp_err_t Board::ToughC5::DisplayAndCardOff()
 {
     //
     //  Backlight first, then the panel; the level is set before the pin becomes an output so
-    //  that it never drives high.
+    //  that it never drives high.  The backlight PWM is switched off first, since while it is
+    //  enabled it drives PYG10 whatever the output register holds; the M5IOE1 keeps it
+    //  across ESP32-C5 resets.
     //
-    static constexpr uint8_t PINS[] = {BACKLIGHT_ENABLE_PIN, LCD_ENABLE_PIN, LCD_RESET_PIN, SD_ENABLE_PIN};
+    if (_ioExpander.setPwmDuty12bit(BACKLIGHT_PWM_CHANNEL, 0, false, false) != M5IOE1_OK)
+    {
+        ESP_LOGE(TAG, "M5IOE1 backlight PWM off failed");
+        return ESP_FAIL;
+    }
+    static constexpr uint8_t PINS[] ={BACKLIGHT_ENABLE_PIN, LCD_ENABLE_PIN, LCD_RESET_PIN, SD_ENABLE_PIN};
     for (uint8_t pin: PINS)
     {
         m5ioe1_err_t error = M5IOE1_OK;
@@ -98,6 +105,102 @@ esp_err_t Board::ToughC5::DisplayAndCardOff()
         }
     }
     ESP_LOGI(TAG, "Display, backlight and microSD off");
+    return ESP_OK;
+}
+
+//
+//  The sequence follows M5GFX's ToughC5 start-up (board_detect/m5/pmic_ops.hpp).
+//
+esp_err_t Board::ToughC5::DisplayPowerOn()
+{
+    if (_powerManager.setLdoEnable(true) != M5PM1_OK)
+    {
+        ESP_LOGE(TAG, "M5PM1 3.3V LDO on failed");
+        return ESP_FAIL;
+    }
+
+    //
+    //  Hold the touch controller in reset while the panel comes up.
+    //
+    if (_powerManager.gpioSet(TOUCH_RESET_PIN, M5PM1_GPIO_MODE_OUTPUT, 0, M5PM1_GPIO_PULL_NONE, M5PM1_GPIO_DRIVE_PUSHPULL) != M5PM1_OK)
+    {
+        ESP_LOGE(TAG, "M5PM1 touch reset low failed");
+        return ESP_FAIL;
+    }
+
+    //
+    //  LCD enable on with the reset held high, then pulse the reset.
+    //
+    m5ioe1_err_t error = M5IOE1_OK;
+    _ioExpander.digitalWriteWithRes(LCD_RESET_PIN, HIGH, &error);
+    if (error == M5IOE1_OK)
+    {
+        _ioExpander.digitalWriteWithRes(LCD_ENABLE_PIN, HIGH, &error);
+    }
+    if (error == M5IOE1_OK)
+    {
+        _ioExpander.pinModeWithRes(LCD_RESET_PIN, OUTPUT, &error);
+    }
+    if (error == M5IOE1_OK)
+    {
+        _ioExpander.pinModeWithRes(LCD_ENABLE_PIN, OUTPUT, &error);
+    }
+    if (error == M5IOE1_OK)
+    {
+        vTaskDelay(pdMS_TO_TICKS(LCD_POWER_SETTLE_MS));
+        _ioExpander.digitalWriteWithRes(LCD_RESET_PIN, LOW, &error);
+    }
+    if (error == M5IOE1_OK)
+    {
+        vTaskDelay(pdMS_TO_TICKS(LCD_RESET_PULSE_MS));
+        _ioExpander.digitalWriteWithRes(LCD_RESET_PIN, HIGH, &error);
+    }
+    if (error != M5IOE1_OK)
+    {
+        ESP_LOGE(TAG, "M5IOE1 LCD enable and reset failed: %" PRId32, static_cast<int32_t>(error));
+        return ESP_FAIL;
+    }
+
+    if (_powerManager.gpioSetOutput(TOUCH_RESET_PIN, 1) != M5PM1_OK)
+    {
+        ESP_LOGE(TAG, "M5PM1 touch reset release failed");
+        return ESP_FAIL;
+    }
+    vTaskDelay(pdMS_TO_TICKS(LCD_RESET_RECOVERY_MS));
+
+    //
+    //  Backlight pin as an output, ready for the PWM.
+    //
+    _ioExpander.digitalWriteWithRes(BACKLIGHT_ENABLE_PIN, LOW, &error);
+    if (error == M5IOE1_OK)
+    {
+        _ioExpander.pinModeWithRes(BACKLIGHT_ENABLE_PIN, OUTPUT, &error);
+    }
+    if ((error != M5IOE1_OK) || (_ioExpander.setPwmFrequency(BACKLIGHT_PWM_FREQUENCY_HZ) != M5IOE1_OK))
+    {
+        ESP_LOGE(TAG, "M5IOE1 backlight set-up failed");
+        return ESP_FAIL;
+    }
+
+    ESP_LOGI(TAG, "Display and touch powered");
+    return ESP_OK;
+}
+
+esp_err_t Board::ToughC5::SetBacklight(uint8_t percent)
+{
+    static constexpr uint32_t MAX_PERCENT = 100;
+    static constexpr uint32_t MAX_DUTY = 0x0FFF;
+    const uint32_t clamped = (percent > MAX_PERCENT) ? MAX_PERCENT : percent;
+
+    //
+    //  Square law, so that equal steps look like equal changes in brightness.
+    //
+    const auto duty = static_cast<uint16_t>((clamped * clamped * MAX_DUTY) / (MAX_PERCENT * MAX_PERCENT));
+    if (_ioExpander.setPwmDuty12bit(BACKLIGHT_PWM_CHANNEL, duty, false, clamped > 0) != M5IOE1_OK)
+    {
+        ESP_LOGE(TAG, "M5IOE1 backlight PWM failed");
+        return ESP_FAIL;
+    }
     return ESP_OK;
 }
 
