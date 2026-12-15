@@ -1,10 +1,10 @@
 //
-//  Power measurement application.  See PowerTest.h.
+//  Power measurement application.  See PowerTest.hpp.
 //
-#include "PowerTest.h"
+#include "PowerTest.hpp"
 
-#include "Board.h"
-#include "Sensors.h"
+#include "Board.hpp"
+#include "Sensors.hpp"
 #include "driver/usb_serial_jtag.h"
 #include "esp_attr.h"
 #include "esp_log.h"
@@ -159,98 +159,93 @@ static void Measure(Board::ToughC5 &board)
     }
 }
 
-namespace PowerTest
+void PowerTest::Run()
 {
+    const int64_t startUs = esp_timer_get_time();
+    s_cycle++;
 
-    void Run()
+    const esp_task_wdt_config_t watchdog = {.timeout_ms = WAKE_WATCHDOG_MS, .idle_core_mask = 1U, .trigger_panic = true};
+    if ((esp_task_wdt_reconfigure(&watchdog) != ESP_OK) || (esp_task_wdt_add(nullptr) != ESP_OK))
     {
-        const int64_t startUs = esp_timer_get_time();
-        s_cycle++;
-
-        const esp_task_wdt_config_t watchdog = {.timeout_ms = WAKE_WATCHDOG_MS, .idle_core_mask = 1U, .trigger_panic = true};
-        if ((esp_task_wdt_reconfigure(&watchdog) != ESP_OK) || (esp_task_wdt_add(nullptr) != ESP_OK))
-        {
-            ESP_LOGW(TAG, "Task watchdog not armed");
-        }
-
-        static Board::ToughC5 board;
-        esp_err_t result = board.Initialise();
-        const bool boardOk = (result == ESP_OK);
-
-        //
-        //  Only wait for the USB console when the board is on USB power: on battery there is
-        //  no host and the wait would only cost energy.
-        //
-        uint16_t vinMv = 0;
-        const bool usbPowered = boardOk && (board.PowerManager().readVin(&vinMv) == M5PM1_OK) && (vinMv >= USB_POWER_MIN_MV);
-        const int64_t usbWaitStartUs = esp_timer_get_time();
-        if (WAIT_FOR_USB && usbPowered)
-        {
-            WaitForUsbHost();
-        }
-        const int64_t usbWaitMs = ElapsedMs(usbWaitStartUs);
-        ESP_LOGI(TAG, "Cycle %" PRIu32 ", started by %s, app start %" PRId64 " ms after boot, Vin %" PRIu16 " mV, USB wait %" PRId64 " ms", s_cycle, WakeSource(), startUs / US_PER_MS, vinMv, usbWaitMs);
-
-        if (boardOk)
-        {
-            const int64_t powerOnUs = esp_timer_get_time();
-            result = board.ExternalPowerOn();
-            if (result == ESP_OK)
-            {
-                const int64_t readUs = esp_timer_get_time();
-                Measure(board);
-                ESP_LOGI(TAG, "Sensors powered for %" PRId64 " ms (settle %" PRId64 " ms, read %" PRId64 " ms)", ElapsedMs(powerOnUs), (readUs - powerOnUs) / US_PER_MS, ElapsedMs(readUs));
-            }
-            else
-            {
-                ESP_LOGE(TAG, "External power on failed: %s", esp_err_to_name(result));
-            }
-        }
-        else
-        {
-            ESP_LOGE(TAG, "Board initialisation failed: %s", esp_err_to_name(result));
-        }
-
-        //
-        //  Before sleeping, as the deployed station will: the display and microSD off (the
-        //  M5IOE1 keeps driving its pins), then the sensors off (the M5PM1 keeps BOOST_EN
-        //  through deep sleep).  Nothing else uses the bus after BOOST_EN is off: while the
-        //  rail falls the bus can stick for about 2 s.
-        //
-        if (boardOk)
-        {
-            result = board.DisplayAndCardOff();
-            if (result != ESP_OK)
-            {
-                ESP_LOGE(TAG, "Display and microSD off failed: %s", esp_err_to_name(result));
-            }
-        }
-        if (board.IsExternalPowerOn())
-        {
-            result = board.ExternalPowerOff();
-            if (result != ESP_OK)
-            {
-                ESP_LOGE(TAG, "External power off failed: %s", esp_err_to_name(result));
-            }
-        }
-
-        ESP_LOGI(TAG, "Awake %" PRId64 " ms, not counting the USB wait; deep sleep for %" PRIu64 " s", ElapsedMs(startUs) - usbWaitMs, SLEEP_TIME_US / 1000000ULL);
-        if (WAIT_FOR_USB && usbPowered)
-        {
-            fflush(stdout);
-            vTaskDelay(pdMS_TO_TICKS(USB_FLUSH_MS));
-        }
-        else
-        {
-            //
-            //  Let the UART console finish the last line.
-            //
-            fflush(stdout);
-            vTaskDelay(pdMS_TO_TICKS(UART_FLUSH_MS));
-        }
-
-        esp_sleep_enable_timer_wakeup(SLEEP_TIME_US);
-        esp_deep_sleep_start();
+        ESP_LOGW(TAG, "Task watchdog not armed");
     }
 
-} // namespace PowerTest
+    static Board::ToughC5 board;
+    esp_err_t result = board.Initialise();
+    const bool boardOk = (result == ESP_OK);
+
+    //
+    //  Only wait for the USB console when the board is on USB power: on battery there is
+    //  no host and the wait would only cost energy.
+    //
+    uint16_t vinMv = 0;
+    const bool usbPowered = boardOk && (board.PowerManager().readVin(&vinMv) == M5PM1_OK) && (vinMv >= USB_POWER_MIN_MV);
+    const int64_t usbWaitStartUs = esp_timer_get_time();
+    if (WAIT_FOR_USB && usbPowered)
+    {
+        WaitForUsbHost();
+    }
+    const int64_t usbWaitMs = ElapsedMs(usbWaitStartUs);
+    ESP_LOGI(TAG, "Cycle %" PRIu32 ", started by %s, app start %" PRId64 " ms after boot, Vin %" PRIu16 " mV, USB wait %" PRId64 " ms", s_cycle, WakeSource(), startUs / US_PER_MS, vinMv, usbWaitMs);
+
+    if (boardOk)
+    {
+        const int64_t powerOnUs = esp_timer_get_time();
+        result = board.ExternalPowerOn();
+        if (result == ESP_OK)
+        {
+            const int64_t readUs = esp_timer_get_time();
+            Measure(board);
+            ESP_LOGI(TAG, "Sensors powered for %" PRId64 " ms (settle %" PRId64 " ms, read %" PRId64 " ms)", ElapsedMs(powerOnUs), (readUs - powerOnUs) / US_PER_MS, ElapsedMs(readUs));
+        }
+        else
+        {
+            ESP_LOGE(TAG, "External power on failed: %s", esp_err_to_name(result));
+        }
+    }
+    else
+    {
+        ESP_LOGE(TAG, "Board initialisation failed: %s", esp_err_to_name(result));
+    }
+
+    //
+    //  Before sleeping, as the deployed station will: the display and microSD off (the
+    //  M5IOE1 keeps driving its pins), then the sensors off (the M5PM1 keeps BOOST_EN
+    //  through deep sleep).  Nothing else uses the bus after BOOST_EN is off: while the
+    //  rail falls the bus can stick for about 2 s.
+    //
+    if (boardOk)
+    {
+        result = board.DisplayAndCardOff();
+        if (result != ESP_OK)
+        {
+            ESP_LOGE(TAG, "Display and microSD off failed: %s", esp_err_to_name(result));
+        }
+    }
+    if (board.IsExternalPowerOn())
+    {
+        result = board.ExternalPowerOff();
+        if (result != ESP_OK)
+        {
+            ESP_LOGE(TAG, "External power off failed: %s", esp_err_to_name(result));
+        }
+    }
+
+    ESP_LOGI(TAG, "Awake %" PRId64 " ms, not counting the USB wait; deep sleep for %" PRIu64 " s", ElapsedMs(startUs) - usbWaitMs, SLEEP_TIME_US / 1000000ULL);
+    if (WAIT_FOR_USB && usbPowered)
+    {
+        fflush(stdout);
+        vTaskDelay(pdMS_TO_TICKS(USB_FLUSH_MS));
+    }
+    else
+    {
+        //
+        //  Let the UART console finish the last line.
+        //
+        fflush(stdout);
+        vTaskDelay(pdMS_TO_TICKS(UART_FLUSH_MS));
+    }
+
+    esp_sleep_enable_timer_wakeup(SLEEP_TIME_US);
+    esp_deep_sleep_start();
+}

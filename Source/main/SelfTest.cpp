@@ -1,10 +1,10 @@
 //
-//  Phase 0 (bring-up) self-test.  See SelfTest.h.
+//  Phase 0 (bring-up) self-test.  See SelfTest.hpp.
 //
-#include "SelfTest.h"
+#include "SelfTest.hpp"
 
-#include "Board.h"
-#include "Sensors.h"
+#include "Board.hpp"
+#include "Sensors.hpp"
 #include "ads111x.h"
 #include "bmp280.h"
 #include "esp_log.h"
@@ -209,66 +209,61 @@ static bool AnyExternalAnswers(i2c_master_bus_handle_t bus)
     return std::ranges::any_of(EXTERNAL_DEVICES, [bus](const KnownDevice &device) { return Sensors::Answers(bus, device.address); });
 }
 
-namespace SelfTest
+void SelfTest::Run()
 {
-
-    void Run()
+    static Board::ToughC5 board;
+    esp_err_t result = board.Initialise();
+    if (result != ESP_OK)
     {
-        static Board::ToughC5 board;
-        esp_err_t result = board.Initialise();
-        if (result != ESP_OK)
-        {
-            ESP_LOGE(TAG, "FAIL: board initialisation: %s", esp_err_to_name(result));
-            return;
-        }
-
-        //
-        //  The board starts with the external power off, so the sensors must be cut off from
-        //  the bus until it is switched on.
-        //
-        //  If the power was on before the reset, Initialise() has only just switched it off
-        //  and the rail takes a while to discharge, so wait for the sensors to go.
-        //
-        bool isolatedOk = false;
-        uint32_t waitedMs = 0;
-        for (; waitedMs <= SENSOR_OFF_TIMEOUT_MS; waitedMs += SENSOR_OFF_POLL_MS)
-        {
-            if (!AnyExternalAnswers(board.I2cBus()))
-            {
-                isolatedOk = true;
-                break;
-            }
-            vTaskDelay(pdMS_TO_TICKS(SENSOR_OFF_POLL_MS));
-        }
-        ESP_LOGI(TAG, "%s: external sensors cut off while external power is off (after %" PRIu32 " ms)", isolatedOk ? "PASS" : "FAIL", waitedMs);
-
-        result = board.ExternalPowerOn();
-        if (result != ESP_OK)
-        {
-            ESP_LOGE(TAG, "FAIL: external power on: %s", esp_err_to_name(result));
-            return;
-        }
-
-        bool scanOk = ScanBus(board.I2cBus());
-        ESP_LOGI(TAG, "%s: all internal I2C devices respond", scanOk ? "PASS" : "FAIL");
-
-        bool sensorOk = CheckSht3x(board.I2cBus());
-        ESP_LOGI(TAG, "%s: SHT31-D reads", sensorOk ? "PASS" : "FAIL");
-
-        sensorOk = CheckBme280(board.I2cBus());
-        ESP_LOGI(TAG, "%s: BME280 reads", sensorOk ? "PASS" : "FAIL");
-
-        sensorOk = CheckTsl2591(board.I2cBus());
-        ESP_LOGI(TAG, "%s: TSL2591 reads", sensorOk ? "PASS" : "FAIL");
-
-        sensorOk = CheckAds1115(board.I2cBus());
-        ESP_LOGI(TAG, "%s: ADS1115 converts", sensorOk ? "PASS" : "FAIL");
-
-        bool chipsOk = ReadBoardChips(board);
-        ESP_LOGI(TAG, "%s: M5PM1, M5IOE1 and the sensor drivers share one i2c_master bus", chipsOk ? "PASS" : "FAIL");
-
-        result = board.ExternalPowerOff();
-        ESP_LOGI(TAG, "%s: external power off", (result == ESP_OK) ? "PASS" : "FAIL");
+        ESP_LOGE(TAG, "FAIL: board initialisation: %s", esp_err_to_name(result));
+        return;
     }
 
-} // namespace SelfTest
+    //
+    //  The board starts with the external power off, so the sensors must be cut off from
+    //  the bus until it is switched on.
+    //
+    //  If the power was on before the reset, Initialise() has only just switched it off
+    //  and the rail takes a while to discharge, so wait for the sensors to go.
+    //
+    bool isolatedOk = false;
+    uint32_t waitedMs = 0;
+    for (; waitedMs <= SENSOR_OFF_TIMEOUT_MS; waitedMs += SENSOR_OFF_POLL_MS)
+    {
+        if (!AnyExternalAnswers(board.I2cBus()))
+        {
+            isolatedOk = true;
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(SENSOR_OFF_POLL_MS));
+    }
+    ESP_LOGI(TAG, "%s: external sensors cut off while external power is off (after %" PRIu32 " ms)", isolatedOk ? "PASS" : "FAIL", waitedMs);
+
+    result = board.ExternalPowerOn();
+    if (result != ESP_OK)
+    {
+        ESP_LOGE(TAG, "FAIL: external power on: %s", esp_err_to_name(result));
+        return;
+    }
+
+    bool scanOk = ScanBus(board.I2cBus());
+    ESP_LOGI(TAG, "%s: all internal I2C devices respond", scanOk ? "PASS" : "FAIL");
+
+    bool sensorOk = CheckSht3x(board.I2cBus());
+    ESP_LOGI(TAG, "%s: SHT31-D reads", sensorOk ? "PASS" : "FAIL");
+
+    sensorOk = CheckBme280(board.I2cBus());
+    ESP_LOGI(TAG, "%s: BME280 reads", sensorOk ? "PASS" : "FAIL");
+
+    sensorOk = CheckTsl2591(board.I2cBus());
+    ESP_LOGI(TAG, "%s: TSL2591 reads", sensorOk ? "PASS" : "FAIL");
+
+    sensorOk = CheckAds1115(board.I2cBus());
+    ESP_LOGI(TAG, "%s: ADS1115 converts", sensorOk ? "PASS" : "FAIL");
+
+    bool chipsOk = ReadBoardChips(board);
+    ESP_LOGI(TAG, "%s: M5PM1, M5IOE1 and the sensor drivers share one i2c_master bus", chipsOk ? "PASS" : "FAIL");
+
+    result = board.ExternalPowerOff();
+    ESP_LOGI(TAG, "%s: external power off", (result == ESP_OK) ? "PASS" : "FAIL");
+}
