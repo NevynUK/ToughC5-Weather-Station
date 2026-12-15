@@ -138,12 +138,12 @@ esp_err_t Board::ToughC5::SetExternalPower(bool enable)
         if (((after & M5PM1_PWR_CFG_BOOST_EN) != 0) == enable)
         {
             _externalPowerOn = enable;
-            ESP_LOGI(TAG, "External power %s: PWR_CFG 0x%02" PRIX8 " -> 0x%02" PRIX8 " (attempt %" PRIu32 ")", enable ? "on" : "off", before, after, attempt);
+            ESP_LOGI(TAG, "External power %s: PWR_CFG 0x%02" PRIx8 " -> 0x%02" PRIx8 " (attempt %" PRIu32 ")", enable ? "on" : "off", before, after, attempt);
             return ESP_OK;
         }
         vTaskDelay(pdMS_TO_TICKS(EXTERNAL_POWER_RETRY_MS));
     }
 
-    ESP_LOGE(TAG, "External power %s not applied: PWR_CFG 0x%02" PRIX8 " after %" PRIu32 " attempts", enable ? "on" : "off", after, EXTERNAL_POWER_WRITE_ATTEMPTS);
+    ESP_LOGE(TAG, "External power %s not applied: PWR_CFG 0x%02" PRIx8 " after %" PRIu32 " attempts", enable ? "on" : "off", after, EXTERNAL_POWER_WRITE_ATTEMPTS);
     return ESP_ERR_TIMEOUT;
 }

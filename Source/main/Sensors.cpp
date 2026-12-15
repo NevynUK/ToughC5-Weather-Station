@@ -91,7 +91,7 @@ esp_err_t Sensors::ReadSht3x(i2c_master_bus_handle_t bus, Sht3xReading &reading)
     }
     if (result != ESP_OK)
     {
-        ESP_LOGE(TAG, "SHT3x at 0x%02" PRIX8 ": %s", reading.address, esp_err_to_name(result));
+        ESP_LOGE(TAG, "SHT3x at 0x%02" PRIx8 ": %s", reading.address, esp_err_to_name(result));
     }
     sht3x_free_desc(&sensor);
     return result;
@@ -128,7 +128,7 @@ esp_err_t Sensors::ReadBme280(i2c_master_bus_handle_t bus, Bme280Reading &readin
     result = bmp280_init(&sensor, &params);
     if ((result == ESP_OK) && (sensor.id != BME280_CHIP_ID))
     {
-        ESP_LOGE(TAG, "BME280 at 0x%02" PRIX8 ": chip ID 0x%02" PRIX8 ", expected 0x%02" PRIX8, reading.address, sensor.id, static_cast<uint8_t>(BME280_CHIP_ID));
+        ESP_LOGE(TAG, "BME280 at 0x%02" PRIx8 ": chip ID 0x%02" PRIx8 ", expected 0x%02" PRIx8, reading.address, sensor.id, static_cast<uint8_t>(BME280_CHIP_ID));
         result = ESP_ERR_NOT_SUPPORTED;
     }
     if (result == ESP_OK)
@@ -161,7 +161,7 @@ esp_err_t Sensors::ReadBme280(i2c_master_bus_handle_t bus, Bme280Reading &readin
     }
     else
     {
-        ESP_LOGE(TAG, "BME280 at 0x%02" PRIX8 ": %s", reading.address, esp_err_to_name(result));
+        ESP_LOGE(TAG, "BME280 at 0x%02" PRIx8 ": %s", reading.address, esp_err_to_name(result));
     }
     bmp280_free_desc(&sensor);
     return result;
@@ -200,7 +200,7 @@ esp_err_t Sensors::ReadTsl2591(i2c_master_bus_handle_t bus, Tsl2591Reading &read
     }
     if (result != ESP_OK)
     {
-        ESP_LOGE(TAG, "TSL2591 at 0x%02" PRIX8 ": %s", static_cast<uint8_t>(TSL2591_I2C_ADDR), esp_err_to_name(result));
+        ESP_LOGE(TAG, "TSL2591 at 0x%02" PRIx8 ": %s", static_cast<uint8_t>(TSL2591_I2C_ADDR), esp_err_to_name(result));
     }
     tsl2591_set_power_status(&sensor, TSL2591_POWER_OFF);
     tsl2591_free_desc(&sensor);
