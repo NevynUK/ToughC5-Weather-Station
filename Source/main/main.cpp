@@ -4,8 +4,8 @@
 //  Runs the application chosen in menuconfig (Weather station > Application): the Phase 0
 //  self-test or the power measurement loop.
 //
-#include "PowerTest.h"
-#include "SelfTest.h"
+#include "PowerTest.hpp"
+#include "SelfTest.hpp"
 #include "esp_chip_info.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
