@@ -85,6 +85,7 @@ namespace Ui
         Tile _humidity;
         Tile _pressure;
         Tile _wind;
+        lv_obj_t *_windDirection = nullptr;
         Tile _rain;
         Tile _uv;
         lv_obj_t *_batteryIcon = nullptr;

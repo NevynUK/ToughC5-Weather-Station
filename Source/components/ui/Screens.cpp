@@ -36,6 +36,7 @@ static constexpr int32_t TILE_TOP = TOP_BAR_HEIGHT + 4;
 static constexpr int32_t TILE_PADDING = 7;
 static constexpr int32_t TILE_RADIUS = 8;
 static constexpr int32_t TILE_VALUE_Y = 22;
+static constexpr int32_t WIND_DIRECTION_OFFSET_Y = 8; //  Lines the 14 px text up with the 24 px value.
 static constexpr int32_t FOOTER_Y = -3;
 static constexpr int32_t BAR_PADDING = 8;
 static constexpr int32_t ICON_BUTTON_WIDTH = 48;
@@ -232,6 +233,13 @@ void Ui::Screens::CreateReadings()
     _humidity = CreateTile(_readings, TILE_LEFT + COLUMN_STEP, TILE_TOP, "Humidity  %");
     _pressure = CreateTile(_readings, TILE_LEFT + (2 * COLUMN_STEP), TILE_TOP, "Baro  hPa");
     _wind = CreateTile(_readings, TILE_LEFT, TILE_TOP + ROW_STEP, "Wind  km/h");
+
+    //
+    //  The compass point sits at the right of the wind value, level with its baseline, so the
+    //  detail line only needs the gust.
+    //
+    _windDirection = CreateLabel(lv_obj_get_parent(_wind.value), &lv_font_montserrat_14, COLOUR_TEXT, "");
+    lv_obj_align(_windDirection, LV_ALIGN_TOP_RIGHT, 0, TILE_VALUE_Y + WIND_DIRECTION_OFFSET_Y);
     _rain = CreateTile(_readings, TILE_LEFT + COLUMN_STEP, TILE_TOP + ROW_STEP, "Rain  mm");
     _uv = CreateTile(_readings, TILE_LEFT + (2 * COLUMN_STEP), TILE_TOP + ROW_STEP, "UV index");
 
@@ -368,7 +376,8 @@ void Ui::Screens::Update(const Readings &readings)
     }
 
     SetTextFormatted(_wind.value, "%.0f", static_cast<double>(readings.windKmh));
-    SetTextFormatted(_wind.detail, "%s  gust %.0f", CompassPoint(readings.windDirectionDegrees), static_cast<double>(readings.gustKmh));
+    lv_label_set_text(_windDirection, CompassPoint(readings.windDirectionDegrees));
+    SetTextFormatted(_wind.detail, "Gust %.0f", static_cast<double>(readings.gustKmh));
 
     SetTextFormatted(_rain.value, "%.1f", static_cast<double>(readings.rainTodayMm));
     SetTextFormatted(_rain.detail, "%.1f mm/h", static_cast<double>(readings.rainRateMmPerHour));
