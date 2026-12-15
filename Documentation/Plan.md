@@ -94,6 +94,12 @@ Every environmental sensor in `Sensors.ods`, plus the support parts that matter 
 Notes:
 - **TSL2591 in full sun.** Above about 88 klux it saturates. It needs a PTFE diffuser for cosine response anyway, and the diffuser attenuates the light. Calibrate the attenuation factor against a reference lux meter.
 - **ML8511 accuracy.** Expect ±10–20 % on UV index after calibration, not instrument grade. A future upgrade path is the LTR390 (`k0i05/esp_ltr390uv`), which is not in the inventory.
+- **Why the ADS1115 and not the ESP32-C5's own ADC.**
+  - *Pins.* The ESP32-C5's ADC is only on GPIO1–6, the LP GPIOs that the wind and rain counters need during deep sleep (§2), and which of them can be reached is not yet known (risk R2). The ADS1115 puts the analog inputs on the I2C bus instead.
+  - *Accuracy.* The ESP32 ADC is nonlinear near the ends of its range, noisy, and off by tens of mV even after calibration. The ADS1115 is 16-bit with a programmable gain amplifier. This matters for the ML8511, whose output only spans about 1.0–2.8 V over its full range, with everyday UV near the bottom.
+  - *Ratiometric reading.* The ML8511 and the 3V3 reference (A2) are measured by the same converter, one after the other.
+  - *Cabling.* The ADS1115 sits in the sensor head or junction box, so only I2C runs down the cable, not small analog signals.
+  - The vane alone would not need it: its 16 positions are far apart and the internal ADC could tell them apart. The internal ADC stays in use for coarse readings such as battery or solar voltage (spare ADC on G1, §4.1).
 - **Why esp-idf-lib.** One family of drivers (`esp-idf-lib/*`) covers every chosen I2C part. They all share `i2cdev` (2.3.0), which uses the modern `i2c_master` driver on ESP-IDF 5.3 or later and can hand its bus handle to other components. This matters because the bus is shared (see risk R1).
 
 ### 3.3 I2C address map (shared bus G2/G3)
@@ -190,10 +196,10 @@ deep sleep (LP core counting) ──► wake (LP timer or RTC) ──► power s
 
 ### 4.4 Offline backup to internal flash (LittleFS)
 
-When Wi-Fi (or, later, LoRa) is unavailable, readings are kept in the `storage` partition of the internal flash (LittleFS, about 3.9 MB; see §5.1) so nothing is lost. The microSD card is not used: there is no card to buy, fail, fill or work loose, and no SPI bus to share with the LCD. The card slot stays powered off through M5IOE1.
+When Wi-Fi (or, later, LoRa) is unavailable, readings are kept in the `storage` partition of the internal flash (LittleFS, about 7.9 MB; see §5.1) so nothing is lost. The microSD card is not used: there is no card to buy, fail, fill or work loose, and no SPI bus to share with the LCD. The card slot stays powered off through M5IOE1.
 
 - **When it writes.** Readings are always buffered in RTC/LP RAM first. If a publish fails, or the RAM buffer is close to full, the buffer is appended to flash in one write. Batching keeps the number of flash writes, and the wear, low.
-- **Format.** Fixed-size binary records (about 64 bytes, with a format version), one file per day (`/wx/YYYYMMDD.bin`). At one reading a minute this is about 90 KB a day, so the partition holds roughly six weeks. A console command and a test script export the files as CSV over USB.
+- **Format.** Fixed-size binary records (about 64 bytes, with a format version), one file per day (`/wx/YYYYMMDD.bin`). At one reading a minute this is about 90 KB a day, so the partition holds roughly 13 weeks. A console command and a test script export the files as CSV over USB.
 - **Back-fill.** A small index file records the position of the last reading confirmed as sent. When the link returns, unsent readings are re-published oldest first with their original timestamps, on a separate MQTT topic (for example `…/backfill`). A reading only counts as sent after the broker acknowledges it (MQTT QoS 1). Back-fill is limited per wake so that a long outage does not drain the battery in one session.
 - **Space.** Files whose readings have all been sent are deleted. If the partition fills during a very long outage, the oldest unsent file is deleted to make room, and a count of discarded readings is included in the status data.
 - **Robustness.** LittleFS is copy-on-write, so a brown-out during a write loses at most the batch being written and never corrupts the file system. Its wear levelling spreads writes across the whole partition; with batched writes the flash endurance is not a concern.
@@ -213,6 +219,15 @@ The 1-minute and 10-minute intervals above are only illustrative, because the re
 On those estimates a 3000 mAh 18650 cell lasts about 4 months without sun, and a 1–2 W solar panel keeps it topped up indefinitely. Measure the real figures with the **Joulescope** in Phase 3.
 
 **Cold-weather caution.** Li-ion must not charge below 0 °C. Find out whether the ToughC5 charger has an NTC input or temperature cut-off. If it has none, choose a solar charger with a battery-temperature cut-off, and put the 18650 where it is sheltered from the worst cold.
+
+**Option under consideration: a 12 V sealed lead-acid battery.** The board's 6–24 V input on the RS485 port (§2) takes a 12 V battery (about 11.5–14.4 V) directly.
+- *For:* lead-acid can be charged below 0 °C, at a temperature-compensated voltage, which standard 12 V solar charge controllers handle, so R5 goes away. A 12 V 7 Ah battery holds about 84 Wh against about 11 Wh for a 3000 mAh 18650, which leaves a wide margin while the sleep current is still milliamps (R3). 12 V panels and charge controllers are cheap and common.
+- *Battery type:* a sealed AGM or gel deep-cycle battery, such as the 12 V 7 Ah ones in alarms and UPSs. Not a motorbike (starter) battery: it is made for short high-current bursts while kept almost full, and wears out quickly when deeply discharged. Not a flooded battery: it gives off hydrogen while charging and must not be closed in an enclosure.
+- *Against:* lead-acid is damaged by being left part-discharged (sulphation), and a flat battery can freeze near 0 °C, against about −50 °C when fully charged, so the low-battery policy (Phase 3) must stop well before it is flat. About 2 kg against 50 g, which affects mounting.
+- *To check before choosing:*
+  - The standby current of the 6–24 V input's regulator. The 10.41 µA shutdown figure (§2) was measured on the battery connector at 4.2 V. Measure the sleep current on a 12 V input with the Joulescope.
+  - Where the switched 5 V sensor rail comes from on the 12 V input. On the cell, `BOOST_EN` boosts to 5 V and causes the inrush glitch resets (Phase 0, R3); on the 12 V input it may come from a step-down regulator instead. Check the schematic.
+  - What the M5PM1 reports as Vin and Vbat on the 12 V input. `PowerTest.cpp` takes Vin at or above `USB_POWER_MIN_MV` to mean USB power and waits for a host, and battery monitoring would need to read Vin with lead-acid voltage thresholds.
 
 ## 5. Firmware architecture
 
@@ -256,15 +271,15 @@ The 16 MB flash is split into two OTA application slots, a core dump partition a
 | (bootloader, partition table) | | 0x0 | 36 KB | Bootloader at 0x2000, partition table at 0x8000 |
 | `nvs` | data / nvs | 0x9000 | 20 KB | Wi-Fi credentials, broker settings, intervals, calibration |
 | `otadata` | data / ota | 0xE000 | 8 KB | Which OTA slot boots |
-| `ota_0` | app / ota_0 | 0x10000 | 6 MB | Application slot A (also the first image flashed) |
-| `ota_1` | app / ota_1 | 0x610000 | 6 MB | Application slot B |
-| `coredump` | data / coredump | 0xC10000 | 64 KB | Core dump after a crash, read back over Wi-Fi or USB |
-| `storage` | data / littlefs | 0xC20000 | about 3.9 MB | Offline backup of readings (§4.4) |
+| `ota_0` | app / ota_0 | 0x10000 | 4 MB | Application slot A (also the first image flashed) |
+| `ota_1` | app / ota_1 | 0x410000 | 4 MB | Application slot B |
+| `coredump` | data / coredump | 0x810000 | 64 KB | Core dump after a crash, read back over Wi-Fi or USB |
+| `storage` | data / littlefs | 0x820000 | about 7.9 MB | Offline backup of readings (§4.4) |
 
 - **No factory partition.** `ota_0` holds the first image. Rollback is enabled (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`): a new image must mark itself valid (`esp_ota_mark_app_valid_cancel_rollback()`) once it has booted and passed its self-checks, otherwise the bootloader returns to the previous image on the next reset.
-- **Headroom.** The application is expected to be about 1.5–2.5 MB with Wi-Fi, MQTT/TLS, BLE provisioning and the touch UI, so 6 MB slots leave plenty of room. An OTA download is the size of the image, not the slot.
-- **Erasing the slot costs energy.** `esp_ota_begin()` with `OTA_SIZE_UNKNOWN` erases the whole 6 MB slot before writing. Pass the real image size, or use `OTA_WITH_SEQUENTIAL_WRITES`, so that only the space needed is erased.
-- **LittleFS, not SPIFFS,** for `storage`: it survives power loss during a write and levels wear, both of which matter on a battery-powered logger. Component: `joltwallet/littlefs`. At about 64 bytes per packed record and one record a minute, 3.9 MB holds roughly six weeks of readings.
+- **Headroom.** The application is expected to be about 1.5–2.5 MB with Wi-Fi, MQTT/TLS, BLE provisioning and the touch UI, so 4 MB slots leave about 60 % headroom over the top of that estimate. The slots were cut from 6 MB to 4 MB (2026-12-15) to double the `storage` partition; **the slot size may change once the fully developed application has been measured**, and must be settled before the station is deployed, because OTA updates the application but not the partition table. An OTA download is the size of the image, not the slot.
+- **Erasing the slot costs energy.** `esp_ota_begin()` with `OTA_SIZE_UNKNOWN` erases the whole 4 MB slot before writing. Pass the real image size, or use `OTA_WITH_SEQUENTIAL_WRITES`, so that only the space needed is erased.
+- **LittleFS, not SPIFFS,** for `storage`: it survives power loss during a write and levels wear, both of which matter on a battery-powered logger. Component: `joltwallet/littlefs`. At about 64 bytes per packed record and one record a minute, 7.9 MB holds roughly 13 weeks of readings. A larger partition also spreads the wear over more blocks. Check with the Joulescope that mounting the larger partition on each wake does not cost noticeably more.
 - **OTA is Wi-Fi only.** A 2 MB image cannot realistically be sent over LoRa, so a LoRa-only station needs a site visit or a temporary Wi-Fi link to be updated.
 
 ### 5.2 Test rig
@@ -326,7 +341,7 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 **Design rules:**
 - **Only on demand.** LVGL, the panel and touch are started only after a touch wake. They are shut down and the LCD and backlight are switched off through M5IOE1 after the 30 s timeout, before deep sleep.
 - **Memory.** A full frame is 150 KB at 16-bit colour. Use two partial draw buffers in DMA-capable internal RAM (for example 1/10 of the screen each) rather than full frames. LVGL's own heap can go in PSRAM.
-- **Fonts.** Build in only the fonts and sizes used, to keep the image small. LVGL adds roughly 300–500 KB to the app, well inside the 6 MB slots (§5.1).
+- **Fonts.** Build in only the fonts and sizes used, to keep the image small. LVGL adds roughly 300–500 KB to the app, well inside the 4 MB slots (§5.1).
 - **Separation.** `ui/` only reads a snapshot of the latest readings and status, and writes settings through the `store/` NVS API. It never talks to sensors or transports directly, so the screens can also be built and checked on a PC with LVGL's SDL simulator.
 
 ## 6. Implementation phases
@@ -444,7 +459,7 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 | R2 | LP-capable GPIOs (0–6) cannot be reached from outside the case. | Option B sampling, or route signals through an M5-Bus header inside the case. |
 | R3 | Board deep-sleep current is much higher than the SoC alone, because of PMIC rails. | Measure in Phase 0. Consider the M5PM1 shutdown mode with RTC wake, plus an external low-power counter (for example a small MCU or counter IC) for wind and rain. |
 | R4 | The ToughC5 case is only splash-resistant. | Mount it in a ventilated secondary IP65 box or under an eave. Desiccant and conformal coating are optional. |
-| R5 | Li-ion charging below 0 °C. | Use a solar charger with a battery-temperature cut-off, and shelter the 18650. |
+| R5 | Li-ion charging below 0 °C. | Use a solar charger with a battery-temperature cut-off, and shelter the 18650. Or use a 12 V sealed lead-acid battery, which can be charged below 0 °C (option in §4.5). |
 | R8 | The flash backup fills during a long outage, or is written during a brown-out. | LittleFS (power-loss safe), batched writes, deletion of files already sent, and oldest-first discard with a reported count if the partition fills. |
 | R6 | The light and UV sensors saturate or drift under real sunlight. | Use a diffuser plus calibration. Upgrade to an LTR390 later. |
 | R7 | I2C over a long cable, through Port A's TXS0102 level shifter. | 100 kHz, twisted pairs, the LTC4311 terminator, and a short cable to the shield. Test the TXS0102 with the real cable and pull-ups; if it misbehaves, use the M5-Bus SDA/SCL pair that is wired straight to G2/G3, with no TXS0102 (confirm which pair on the schematic first). |
@@ -455,10 +470,10 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 |---|---|---|---|
 | D1 | LoRa | **Wi-Fi first, LoRa later** (Phase 7, after v1.0). Keep `transport_if` open for it. Use the **Grove LoRa-E5** (LoRaWAN stack on board, UART only) rather than the RFM95 Feather, which would need SPI pins plus a LoRaWAN stack on the ESP32. | Decided |
 | D2 | Where readings go | **MQTT.** Bridges to other systems (Home Assistant, InfluxDB, public weather networks) are built on the broker side. | Decided |
-| D3 | Battery and power | **One 18650 Li-ion cell plus solar charging.** | Decided |
+| D3 | Battery and power | **One 18650 Li-ion cell plus solar charging.** A 12 V sealed lead-acid battery on the 6–24 V input is under consideration as an alternative (§4.5). | Decided |
 | D4 | Sample and transmit intervals | **To be determined.** Configurable in NVS. Defaults will be chosen from the Phase 3 power measurements. | Open |
 | D5 | Licence | **MIT**, for the whole project. | Decided |
-| D6 | Offline backup | **Internal flash (LittleFS `storage` partition, about 3.9 MB)** holds readings whenever Wi-Fi (or later LoRa) is unavailable, and they are back-filled when the link returns (§4.4). The microSD card is not used. | Decided |
+| D6 | Offline backup | **Internal flash (LittleFS `storage` partition, about 7.9 MB)** holds readings whenever Wi-Fi (or later LoRa) is unavailable, and they are back-filled when the link returns (§4.4). The microSD card is not used. | Decided |
 
 ## 9. Bill of materials from inventory
 
