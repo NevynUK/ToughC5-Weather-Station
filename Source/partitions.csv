@@ -4,7 +4,7 @@
 # Name,    Type, SubType,  Offset,   Size
 nvs,       data, nvs,      0x9000,   0x5000
 otadata,   data, ota,      0xE000,   0x2000
-ota_0,     app,  ota_0,    0x10000,  0x600000
-ota_1,     app,  ota_1,    0x610000, 0x600000
-coredump,  data, coredump, 0xC10000, 0x10000
-storage,   data, littlefs, 0xC20000, 0x3E0000
+ota_0,     app,  ota_0,    0x10000,  0x400000
+ota_1,     app,  ota_1,    0x410000, 0x400000
+coredump,  data, coredump, 0x810000, 0x10000
+storage,   data, littlefs, 0x820000, 0x7E0000

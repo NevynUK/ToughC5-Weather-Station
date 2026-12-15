@@ -16,7 +16,7 @@ CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
 
 #
-#   Partition table: two 6 MB OTA app slots, a core dump partition and a LittleFS
+#   Partition table: two 4 MB OTA app slots, a core dump partition and a LittleFS
 #   data partition (see partitions.csv and Documentation/Plan.md §5.1).
 #
 CONFIG_PARTITION_TABLE_CUSTOM=y
