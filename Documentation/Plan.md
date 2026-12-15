@@ -330,13 +330,15 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 |---|---|---|
 | Graphics library | `lvgl/lvgl` (v9) | Widgets, styles, fonts, input handling |
 | ESP-IDF glue | `espressif/esp_lvgl_port` | LVGL task and tick, display and touch registration, buffer handling |
-| Panel driver | `espressif/esp_lcd_ili9341` | Supports the ILI9342C; set the orientation and colour order in Phase 1 |
-| Touch driver | `esp_lcd_touch` interface | Check the registry for a CHSC6540 driver. If there is none, write a small one on the `esp_lcd_touch` interface. The touch interrupt goes to the M5PM1 (`PMG0`) and the reset is on M5IOE1 (`PYG2`), so the driver polls or takes the interrupt through the PMIC |
+| Panel driver | `espressif/esp_lcd_ili9341` | Drives the ILI9342C at 40 MHz on SPI2 (G7 MOSI, G8 MISO, G9 SCK, G25 CS, G26 DC). Native 320 × 240 landscape, no swap or mirror; BGR colour order and inverted colours |
+| Touch driver | `Board::Touch` (`board_toughc5`) | There is no CHSC6540 driver in the registry, so a small polling driver reads it on the shared I2C bus (0x2E, 400 kHz, finite timeout) and feeds an LVGL pointer input directly. The protocol follows M5GFX's `Touch_CHSC6540`. The touch interrupt goes to the M5PM1 (`PMG0`) and **the reset is M5PM1 `GPIO2` (`PM_TP_RST`), not M5IOE1** |
 
 **Screens:**
 - **Readings:** temperature, humidity, pressure and trend, wind speed, gust and direction, rain, UV and light.
 - **Status:** battery and charge state, Wi-Fi signal, last publish time, readings waiting in the flash backup, firmware version.
 - **Settings:** intervals, Wi-Fi and broker details, and calibration offsets, written to NVS. Used during first-boot setup as well as later.
+
+**Power-up** (`Board::ToughC5::DisplayPowerOn()`, following M5GFX's ToughC5 sequence): M5PM1 3.3V LDO on (`PWR_CFG` `LDO_EN`; the panel stays dark without it), touch held in reset, LCD enable (`PYG5`) high, a 2 ms LCD reset pulse on `PYG4`, touch reset released, 120 ms wait. The backlight (`PYG10`) is M5IOE1 PWM channel 4 at 1 kHz, dimmed with a square-law duty curve. While the PWM is enabled it drives `PYG10` whatever the output register says, and the M5IOE1 keeps it across ESP32-C5 resets, so `DisplayAndCardOff()` disables the PWM before it drives the pin low.
 
 **Design rules:**
 - **Only on demand.** LVGL, the panel and touch are started only after a touch wake. They are shut down and the LCD and backlight are switched off through M5IOE1 after the 30 s timeout, before deep sleep.
@@ -411,6 +413,13 @@ The ToughC5 has a 2.0" 320 × 240 IPS panel (ILI9342C, SPI) with a CHSC6540 capa
 5. Add a serial console command that prints all readings.
 6. Build the sensor simulator (§5.2): wind and rain pulse outputs, the DAC for the vane and UV, and the command protocol with its Python wrapper. Add the switched I2C sensor connection for fault injection.
 7. Bring up the display with LVGL (§5.3): ILI9342C panel, CHSC6540 touch, backlight through M5IOE1, and a first screen showing the live readings. Measure the time and energy from touch wake to first frame.
+   Started 2026-12-15, ahead of the sensors, with simulated readings: the `ui` component (`Ui::Display`, `Ui::Screens`, `Ui::Readings`) and the "Display demonstration" application (menuconfig, Weather station > Application; `main/DisplayDemo.cpp`). Checked on the board:
+   - **Splash** screen for 15 s after a reset (title, firmware version, progress bar), then the readings screen.
+   - **Readings** screen: six tiles (temperature, humidity, pressure and trend, wind, rain, UV and light), Wi-Fi and battery status, a gear button, and an amber "Simulated data" footer. Refreshed every 2 s.
+   - **Settings** screen behind the gear button, closed with a Close button: backlight brightness (applied live), sample and send intervals, screen timeout, Wi-Fi state and firmware version. Held in RAM until the `store/` NVS API exists.
+   - After **30 s without a touch** the backlight goes off and the panel sleeps; a tap wakes it on the readings screen, and the waking tap is not passed to the widgets. The board does not deep sleep yet.
+   - Orientation, colours, touch positions and the brightness control are correct. The image is 750 KB with LVGL and the Montserrat 14, 24 and 32 fonts.
+   - Still to do: start the display only on a touch wake through the M5PM1, switch the LCD off before deep sleep, and measure the time and energy from touch wake to first frame.
 
 ### Phase 2: wind and rain (1–2 weeks)
 1. Port the LP-core GPIO pulse counter. Add the windowed gust and the total.

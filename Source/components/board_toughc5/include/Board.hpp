@@ -44,6 +44,38 @@ namespace Board
     constexpr uint8_t BACKLIGHT_ENABLE_PIN = M5IOE1_PIN_10; //  PYG10, PYB_BL_EN: BL_3V3_L3B
 
     //
+    //  The backlight enable (PYG10) is also M5IOE1 PWM channel 4, which dims it.  1 kHz is
+    //  the frequency M5GFX uses on this board.
+    //
+    constexpr uint8_t BACKLIGHT_PWM_CHANNEL = M5IOE1_PWM_CH4;
+    constexpr uint16_t BACKLIGHT_PWM_FREQUENCY_HZ = 1000;
+
+    //
+    //  LCD: ILI9342C on SPI (G7 = MOSI, G8 = MISO, G9 = SCK, G25 = CS, G26 = DC).  MOSI, MISO
+    //  and SCK are shared with the microSD slot, which stays off.
+    //
+    constexpr gpio_num_t LCD_MOSI_PIN = GPIO_NUM_7;
+    constexpr gpio_num_t LCD_MISO_PIN = GPIO_NUM_8;
+    constexpr gpio_num_t LCD_SCK_PIN = GPIO_NUM_9;
+    constexpr gpio_num_t LCD_CS_PIN = GPIO_NUM_25;
+    constexpr gpio_num_t LCD_DC_PIN = GPIO_NUM_26;
+    constexpr uint16_t LCD_WIDTH = 320;
+    constexpr uint16_t LCD_HEIGHT = 240;
+
+    //
+    //  The CHSC6540 touch reset is M5PM1 GPIO2 (PM_TP_RST), active low, and its interrupt
+    //  goes to M5PM1 GPIO0 (PM_TP_INT), so the ESP32-C5 has no touch interrupt pin.
+    //
+    constexpr m5pm1_gpio_num_t TOUCH_RESET_PIN = M5PM1_GPIO_NUM_2;
+
+    //
+    //  Reset pulse and start-up times for the panel and touch controller after power-on.
+    //
+    constexpr uint32_t LCD_POWER_SETTLE_MS = 10;
+    constexpr uint32_t LCD_RESET_PULSE_MS = 2;
+    constexpr uint32_t LCD_RESET_RECOVERY_MS = 120;
+
+    //
     //  Time for the external rails and level shifters to come up after ExternalPowerOn():
     //  5V_INOUT, the two TPAP7343 3.3V regulators and the TXS0102 shifters.  50 ms is what has
     //  been tested; Phase 3 power measurements may shorten it.
@@ -86,6 +118,19 @@ namespace Board
         //  keeps driving the pins while the ESP32-C5 sleeps.
         //
         esp_err_t DisplayAndCardOff();
+
+        //
+        //  Power the LCD and touch controller up and reset them, ready for the panel driver:
+        //  the M5PM1 3.3V LDO on, LCD enable high, an LCD reset pulse and the touch reset
+        //  released.  The backlight stays off; switch it on with SetBacklight() once the
+        //  first frame has been drawn.  Leaves the microSD slot off.
+        //
+        esp_err_t DisplayPowerOn();
+
+        //
+        //  Backlight brightness from 0 (off) to 100 %, through M5IOE1 PWM channel 4.
+        //
+        esp_err_t SetBacklight(uint8_t percent);
 
         [[nodiscard]] bool IsExternalPowerOn() const
         {

@@ -4,8 +4,8 @@ menu "Weather station"
         prompt "Application"
         default WEATHER_STATION_APP_SELF_TEST
         help
-            Which application app_main() runs.  Both are always compiled, so CI and the code
-            checks cover them whichever is selected.
+            Which application app_main() runs.  All of them are always compiled, so CI and
+            the code checks cover them whichever is selected.
 
         config WEATHER_STATION_APP_SELF_TEST
             bool "Phase 0 self-test"
@@ -17,6 +17,13 @@ menu "Weather station"
             help
                 Power the sensors, read them, log the readings, switch the sensors off and deep
                 sleep; repeat on every wake.
+
+        config WEATHER_STATION_APP_DISPLAY_DEMO
+            bool "Display demonstration (simulated readings)"
+            help
+                Splash screen for 15 s, then the readings screen with simulated data and a
+                settings screen behind the gear button.  The display sleeps after 30 s
+                without a touch and a touch wakes it.  The board does not deep sleep.
     endchoice
 
     config WEATHER_STATION_POWER_TEST_SLEEP_S

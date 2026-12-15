@@ -2,8 +2,9 @@
 //  Weather station firmware entry point.
 //
 //  Runs the application chosen in menuconfig (Weather station > Application): the Phase 0
-//  self-test or the power measurement loop.
+//  self-test, the power measurement loop or the display demonstration.
 //
+#include "DisplayDemo.hpp"
 #include "PowerTest.hpp"
 #include "SelfTest.hpp"
 #include "esp_chip_info.h"
@@ -24,6 +25,8 @@ extern "C" void app_main(void)
     ESP_LOGI(TAG, "Weather station starting: %s rev %" PRIu16 ".%" PRIu16 ", %" PRIu8 " core(s)", CONFIG_IDF_TARGET, revisionMajor, revisionMinor, chipInfo.cores);
 #if CONFIG_WEATHER_STATION_APP_POWER_TEST
     PowerTest::Run();
+#elif CONFIG_WEATHER_STATION_APP_DISPLAY_DEMO
+    DisplayDemo::Run();
 #else
     SelfTest::Run();
 #endif
