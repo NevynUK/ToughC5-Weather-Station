@@ -29,12 +29,7 @@ static constexpr int64_t US_PER_S = 1000000;
 namespace
 {
 
-    enum class State : uint8_t
-    {
-        Splash,
-        Active,
-        Asleep
-    };
+    enum class State : uint8_t { Splash, Active, Asleep };
 
     //
     //  Plausible readings that drift slowly: each quantity follows a sine wave of its own
@@ -46,7 +41,7 @@ namespace
         Ui::Readings Next(int64_t nowUs)
         {
             static constexpr float TWO_PI = 6.2831853F;
-            const float seconds = static_cast<float>(nowUs / US_PER_MS) / 1000.0F;
+            const float seconds = static_cast<float>(nowUs) / static_cast<float>(US_PER_S);
             const auto wave = [&](float periodSeconds, float phase) { return std::sin((TWO_PI * seconds / periodSeconds) + phase); };
 
             Ui::Readings readings;
@@ -59,7 +54,15 @@ namespace
 
             readings.pressureHpa = 1013.0F + (6.0F * wave(1800.0F, 1.0F)) + Noise(0.1F);
             const float pressureSlope = std::cos((TWO_PI * seconds / 1800.0F) + 1.0F);
-            readings.pressureTrend = (pressureSlope > 0.3F) ? Ui::PressureTrend::Rising : (pressureSlope < -0.3F) ? Ui::PressureTrend::Falling : Ui::PressureTrend::Steady;
+            readings.pressureTrend = Ui::PressureTrend::Steady;
+            if (pressureSlope > 0.3F)
+            {
+                readings.pressureTrend = Ui::PressureTrend::Rising;
+            }
+            else if (pressureSlope < -0.3F)
+            {
+                readings.pressureTrend = Ui::PressureTrend::Falling;
+            }
 
             readings.windKmh = std::fmax(0.0F, 12.0F + (6.0F * wave(240.0F, 2.0F)) + Noise(2.0F));
             readings.gustKmh = readings.windKmh + 4.0F + std::fabs(Noise(6.0F));

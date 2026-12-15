@@ -77,8 +77,8 @@ namespace Ui
         lv_display_t *_display = nullptr;
         lv_indev_t *_indev = nullptr;
         uint8_t _brightness = 80;
-        std::atomic<bool> _awake{false};
-        std::atomic<bool> _wakeRequested{false};
+        std::atomic<bool> _awake {false};
+        std::atomic<bool> _wakeRequested {false};
 
         //
         //  A touch that woke the display is held back from LVGL until the finger lifts, so

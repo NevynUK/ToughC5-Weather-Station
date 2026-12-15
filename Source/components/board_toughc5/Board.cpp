@@ -85,7 +85,7 @@ esp_err_t Board::ToughC5::DisplayAndCardOff()
         ESP_LOGE(TAG, "M5IOE1 backlight PWM off failed");
         return ESP_FAIL;
     }
-    static constexpr uint8_t PINS[] ={BACKLIGHT_ENABLE_PIN, LCD_ENABLE_PIN, LCD_RESET_PIN, SD_ENABLE_PIN};
+    static constexpr uint8_t PINS[] = {BACKLIGHT_ENABLE_PIN, LCD_ENABLE_PIN, LCD_RESET_PIN, SD_ENABLE_PIN};
     for (uint8_t pin: PINS)
     {
         m5ioe1_err_t error = M5IOE1_OK;

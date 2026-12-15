@@ -9,12 +9,7 @@
 namespace Ui
 {
 
-    enum class PressureTrend : uint8_t
-    {
-        Falling,
-        Steady,
-        Rising
-    };
+    enum class PressureTrend : uint8_t { Falling, Steady, Rising };
 
     struct Readings
     {

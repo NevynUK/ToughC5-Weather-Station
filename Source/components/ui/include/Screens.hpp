@@ -60,9 +60,9 @@ namespace Ui
         void CreateSplash();
         void CreateReadings();
         void CreateSettings();
-        Tile CreateTile(lv_obj_t *parent, int32_t x, int32_t y, const char *caption);
-        lv_obj_t *CreateSettingsRow(lv_obj_t *parent, const char *name);
-        void LoadScreen(lv_obj_t *screen);
+        static Tile CreateTile(lv_obj_t *parent, int32_t x, int32_t y, const char *caption);
+        static lv_obj_t *CreateSettingsRow(lv_obj_t *parent, const char *name);
+        static void LoadScreen(lv_obj_t *screen);
 
         static void OnSettingsClicked(lv_event_t *event);
         static void OnCloseClicked(lv_event_t *event);

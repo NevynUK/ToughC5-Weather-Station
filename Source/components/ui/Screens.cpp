@@ -70,15 +70,15 @@ static constexpr uint32_t SECONDS_PER_MINUTE = 60;
 static constexpr uint32_t SECONDS_PER_HOUR = 3600;
 static constexpr float LUX_PER_KILOLUX = 1000.0F;
 
-static const char *const SAMPLE_INTERVALS = "30 s\n1 min\n5 min\n10 min";
-static const char *const TRANSMIT_INTERVALS = "5 min\n15 min\n30 min\n1 hour";
+static const char * const SAMPLE_INTERVALS = "30 s\n1 min\n5 min\n10 min";
+static const char * const TRANSMIT_INTERVALS = "5 min\n15 min\n30 min\n1 hour";
 
 //
 //  Compass point for a wind direction in degrees: 16 points, 22.5 degrees apart.
 //
 static const char *CompassPoint(uint16_t degrees)
 {
-    static const char *const POINTS[] = {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"};
+    static const char * const POINTS[] = {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"};
     static constexpr uint32_t POINT_COUNT = sizeof(POINTS) / sizeof(POINTS[0]);
     static constexpr uint32_t FULL_CIRCLE_TENTHS = 3600;
     static constexpr uint32_t TENTHS_PER_DEGREE = 10;
@@ -229,7 +229,10 @@ void Ui::Screens::CreateReadings()
 
     static constexpr int32_t COLUMN_STEP = TILE_WIDTH + TILE_GAP;
     static constexpr int32_t ROW_STEP = TILE_HEIGHT + TILE_GAP;
-    _temperature = CreateTile(_readings, TILE_LEFT, TILE_TOP, "Temp  \xC2\xB0" "C");
+    _temperature = CreateTile(
+        _readings, TILE_LEFT, TILE_TOP,
+        "Temp  \xC2\xB0"
+        "C");
     _humidity = CreateTile(_readings, TILE_LEFT + COLUMN_STEP, TILE_TOP, "Humidity  %");
     _pressure = CreateTile(_readings, TILE_LEFT + (2 * COLUMN_STEP), TILE_TOP, "Baro  hPa");
     _wind = CreateTile(_readings, TILE_LEFT, TILE_TOP + ROW_STEP, "Wind  km/h");
@@ -389,7 +392,7 @@ void Ui::Screens::Update(const Readings &readings)
     //  Battery symbol by charge: empty, 1, 2, 3 or full (each step is 20 %).
     //
     static constexpr uint8_t BATTERY_STEP = 20;
-    static const char *const BATTERY_SYMBOLS[] = {LV_SYMBOL_BATTERY_EMPTY, LV_SYMBOL_BATTERY_1, LV_SYMBOL_BATTERY_2, LV_SYMBOL_BATTERY_3, LV_SYMBOL_BATTERY_FULL};
+    static const char * const BATTERY_SYMBOLS[] = {LV_SYMBOL_BATTERY_EMPTY, LV_SYMBOL_BATTERY_1, LV_SYMBOL_BATTERY_2, LV_SYMBOL_BATTERY_3, LV_SYMBOL_BATTERY_FULL};
     static constexpr uint8_t LAST_SYMBOL = (sizeof(BATTERY_SYMBOLS) / sizeof(BATTERY_SYMBOLS[0])) - 1;
     uint8_t level = readings.batteryPercent / BATTERY_STEP;
     level = (level > LAST_SYMBOL) ? LAST_SYMBOL : level;
@@ -407,7 +410,7 @@ void Ui::Screens::Update(const Readings &readings)
 void Ui::Screens::OnSettingsClicked(lv_event_t *event)
 {
     auto *self = static_cast<Screens *>(lv_event_get_user_data(event));
-    self->LoadScreen(self->_settingsScreen);
+    LoadScreen(self->_settingsScreen);
 }
 
 void Ui::Screens::OnCloseClicked(lv_event_t *event)
