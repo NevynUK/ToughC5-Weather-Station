@@ -172,7 +172,6 @@ void DisplayDemo::Run()
                     ESP_LOGI(TAG, "Readings screen");
                 }
                 break;
-
             case State::Active:
                 if (display.InactiveMs() >= SCREEN_TIMEOUT_MS)
                 {
@@ -181,7 +180,6 @@ void DisplayDemo::Run()
                     state = State::Asleep;
                 }
                 break;
-
             case State::Asleep:
                 if (display.WakeRequested())
                 {
