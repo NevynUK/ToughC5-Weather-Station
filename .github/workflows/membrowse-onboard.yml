@@ -69,6 +69,7 @@ jobs:
           ld: ${{ matrix.ld }}
           map_file: ${{ matrix.map_file }}
           linker_vars: ${{ matrix.linker_vars }}
+          partition_table: ${{ matrix.partition_table }}
           binary_search: 'true'
           api_key: ${{ secrets.MEMBROWSE_API_KEY }}
           api_url: ${{ vars.MEMBROWSE_API_URL }}

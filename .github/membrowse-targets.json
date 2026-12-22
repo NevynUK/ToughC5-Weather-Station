@@ -6,6 +6,7 @@
     "elf": "Source/build/WeatherStation.elf",
     "ld": "Source/build/esp-idf/esp_system/ld/memory.ld Source/build/esp-idf/esp_system/ld/sections.ld",
     "map_file": "Source/build/WeatherStation.map",
-    "linker_vars": ""
+    "linker_vars": "",
+    "partition_table": "Source/build/partition_table/partition-table.bin"
   }
 ]
