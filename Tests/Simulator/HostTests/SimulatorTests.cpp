@@ -6,28 +6,10 @@
 //
 #include "BitMachine.hpp"
 #include "LinkProtocol.hpp"
+#include "TestSupport.hpp"
 
-#include <cmath>
-#include <cstdio>
+#include <algorithm>
 #include <vector>
-
-static int Failures = 0;
-static int Checks = 0;
-
-static void Check(bool passed, const char *what, double got = 0.0, double wanted = 0.0)
-{
-    Checks++;
-    if (!passed)
-    {
-        Failures++;
-        std::printf("FAIL: %s (got %g, wanted %g)\n", what, got, wanted);
-    }
-}
-
-static void Near(double got, double wanted, double tolerance, const char *what)
-{
-    Check(std::fabs(got - wanted) <= tolerance, what, got, wanted);
-}
 
 //
 //  An I2C controller on an open-drain bus with the bit machine as the only target.
@@ -352,6 +334,5 @@ int main()
     TestAds1115();
     TestBus();
     TestLink();
-    std::printf("%d checks, %d failed\n", Checks, Failures);
-    return (Failures == 0) ? 0 : 1;
+    return TestResult();
 }

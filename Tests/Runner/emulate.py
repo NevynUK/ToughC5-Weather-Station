@@ -96,7 +96,7 @@ class Emulator:
     Its console and messages go to a log file and, line by line, to a queue.  bus holds the
     cosim.Chip arguments for the I2C devices to answer for."""
 
-    def __init__(self, name, *options, bus=()):
+    def __init__(self, name, *options, bus=(), watch=(), edges=None):
         firmware = os.path.join(BUILD, name, 'merged.bin')
         if not os.path.exists(firmware):
             raise RunnerError(f'{firmware} does not exist: run Tests/Runner/build_emulated.sh first')
@@ -111,12 +111,16 @@ class Emulator:
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
         try:
-            self._chip = cosim.Chip(port, *bus)
+            self._chip = cosim.Chip(port, *bus, watch=watch, edges=edges)
         except BaseException:
             self._stop_process()
             raise
         self._clock = threading.Thread(target=self._run_chip, daemon=True)
         self._clock.start()
+
+    def set_quantum(self, nanoseconds):
+        """Longer steps run faster, but the chip answers its sockets only between steps."""
+        self._chip.quantum_ns = nanoseconds
 
     def _run_chip(self):
         try:
@@ -152,9 +156,9 @@ class Emulator:
 class Simulator:
     """The simulator firmware's console and its transaction link."""
 
-    def __init__(self):
+    def __init__(self, watch=(), edges=None):
         console, link = free_port(), free_port()
-        self._emulator = Emulator('Simulator', '--uart-tcp', f'127.0.0.1:{console}', '--uart1-tcp', f'127.0.0.1:{link}')
+        self._emulator = Emulator('Simulator', '--uart-tcp', f'127.0.0.1:{console}', '--uart1-tcp', f'127.0.0.1:{link}', watch=watch, edges=edges)
         try:
             self._console = connect(console)
             self._console.settimeout(1.0)
@@ -206,6 +210,9 @@ class Simulator:
         if not reply.startswith('OK'):
             raise RunnerError(f'"{text}": {reply}')
         return reply
+
+    def set_quantum(self, nanoseconds):
+        self._emulator.set_quantum(nanoseconds)
 
     def transact(self, powered, address, written, read_length, time_us):
         """One I2C transaction with a simulated sensor; None for a NACK."""

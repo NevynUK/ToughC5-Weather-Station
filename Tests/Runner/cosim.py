@@ -1,6 +1,6 @@
 #
 #   cosim.py -- the part of esp-emu's co-simulation protocol the runner uses: answering the
-#   emulated chip's I2C transactions, and running its clock.
+#   emulated chip's I2C transactions, timing its output pins, and running its clock.
 #
 #   With --cosim-tcp the emulator sends each I2C transaction to the program that claimed its
 #   address, and stops the chip's clock until it is answered.
@@ -23,6 +23,7 @@ REGISTER = 4
 REGISTER_ACK = 5
 BUS_REQUEST = 7
 BUS_REPLY = 8
+GPIO_EDGES = 15
 TIME_GRANT = 40
 TIME_WAITING = 41
 
@@ -87,13 +88,19 @@ class Chip:
     """An emulated chip: holds its clock and answers for the devices on its I2C pins, if any.
 
     answer(address, written, read_length, time_us) is called for each transaction and returns
-    the bytes read, or None for a NACK."""
+    the bytes read, or None for a NACK.
 
-    def __init__(self, port, addresses=(), sda=0, scl=0, answer=None, timeout=10.0):
+    edges(pin, level, time_ns) is called for every change of the watched output pins."""
+
+    def __init__(self, port, addresses=(), sda=0, scl=0, answer=None, watch=(), edges=None, timeout=10.0):
         self._answer = answer
+        self._edges = edges
+        self.quantum_ns = QUANTUM_NS
         self._socket = self._connect(port, timeout)
         claims = b''.join(_data(3, _data(2, _number(1, address) + _number(2, scl) + _number(3, sda))) for address in addresses)
         claims += _data(3, _data(23, b''))          # TimeClaim
+        if watch:                                   # GpioClaim.edge_pins
+            claims += _data(3, _data(1, _number(4, sum(1 << pin for pin in watch))))
         self._send(_data(REGISTER, _number(1, PROTOCOL_VERSION) + _data(2, b'weather-station-runner') + claims))
         while True:
             message = self._receive()
@@ -120,7 +127,7 @@ class Chip:
                 time.sleep(0.005)       # Short: the firmware is already booting.
 
     def _grant(self):
-        self._send(_data(TIME_GRANT, _number(1, QUANTUM_NS)))
+        self._send(_data(TIME_GRANT, _number(1, self.quantum_ns)))
 
     def _send(self, message):
         self._socket.sendall(struct.pack('<I', len(message)) + message)
@@ -141,6 +148,8 @@ class Chip:
                 return
             if TIME_WAITING in message:
                 self._grant()
+            if GPIO_EDGES in message and self._edges:
+                self._report_edges(_decode(message[GPIO_EDGES]), message.get(SIM_TIME, 0))
             if BUS_REQUEST not in message:
                 continue
             request = _decode(message[BUS_REQUEST])
@@ -150,6 +159,17 @@ class Chip:
             data = self._answer(transaction.get(2, 0), transaction.get(3, b''), transaction.get(4, 0), message.get(SIM_TIME, 0) // 1000)
             reply = _number(1, request.get(1, 0)) + _number(2, 0 if data is None else 1) + _data(3, data or b'') + _number(4, BUS_OP_I2C)
             self._send(_data(BUS_REPLY, reply))
+
+    def _report_edges(self, run, time_ns):
+        """A run is its first level and the time to each later change."""
+        pin, level = run.get(1, 0), bool(run.get(2, 0))
+        self._edges(pin, level, time_ns)
+        widths, index = run.get(3, b''), 0
+        while index < len(widths):
+            width, index = _read_varint(widths, index)
+            time_ns += width
+            level = not level
+            self._edges(pin, level, time_ns)
 
     def close(self):
         try:

@@ -124,7 +124,7 @@ These are for the ESP32-C5, whose GPIO16–22 are used by the flash. The I2C and
 - **Pull SDA and SCL up to the ToughC5's M5-Bus 3V3**, not to the simulator's supply. Otherwise the simulator feeds current into the station when its sensor power is off.
 - **The simulator only answers while the rail is on.** This also proves that the firmware powers its sensors.
 - Reed switches close to ground, so open-drain outputs match them. The pull-up is on the station's side.
-- The RMT peripheral generates the pulses, so contact bounce can be added and I2C activity does not affect the timing.
+- A hardware timer generates the pulses, with an interrupt for each edge, and can add contact bounce. The RMT peripheral was the first choice, but its symbols are too short for the many seconds between pulses in a light wind.
 
 ## 7. Time compression
 
@@ -159,7 +159,7 @@ Tests/
 ├── Simulator/                  ESP-IDF 6.1.1 project (C++), targets esp32c5 and esp32c6
 │   ├── components/i2c_target/  software target (A), hardware target (B)
 │   ├── components/sensors/     SHT31, BME280, TSL2591 and ADS1115 models; no hardware code
-│   ├── components/pulses/      wind and rain through RMT
+│   ├── components/pulses/      wind and rain from a hardware timer
 │   └── main/                   scenario store, clock, command protocol
 └── Runner/                     Python
     ├── scenario.py             CSV + synthesis → scenario and expected values
@@ -180,6 +180,8 @@ Tests/
 | `reset` | Back to row 0; clear clock, counters and faults; stop the pulses |
 | `mode realtime`, `mode scaled <N>`, `mode lockstep` | Choose how time advances |
 | `start`, `stop`, `row <n>` | Run control |
+| `wind <km/h>`, `tips <count> [ms]`, `bounce <count> <us>` | Pulses by hand (built) |
+| `track clear`, `track wind ...`, `track rain ...`, `track play`, `track stop` | Upload and play wind speeds, one a second, and rain tip times (built) |
 | `set <signal> <value>` | Override one value by hand |
 | `fault <sensor> <type>` | `nack`, `crc`, `stuck`, `badid`, `range`, `off` |
 | `status` | Row, pulses and tips sent, I2C transactions and errors |
@@ -219,7 +221,8 @@ The emulator has no I2C target, so two chips cannot share an emulated bus. Inste
 ```bash
 source ~/.espressif/tools/activate_idf_v6.1.1.sh
 Tests/Runner/build_emulated.sh
-Tests/Runner/emulate.py
+Tests/Runner/emulate.py            # The station reads the simulated sensors
+Tests/Runner/emulate_pulses.py     # Wind and rain pulses, timed at the simulator's pins
 ```
 
 Each set of conditions resets the station, runs its unmodified self-test and compares what it reads with what the simulator was set to. The default is ten rows of `readings.csv` and two extremes.
@@ -229,6 +232,7 @@ Each set of conditions resets the station, runs its unmodified self-test and com
 | Sensor models and data packets, read by the station's real drivers | I2C timing, clock stretching and the TXS0102 |
 | Measurement delays, on the station's clock | The software I2C target's interrupt |
 | Sensors silent while the station's external power is off | Real M5PM1 and M5IOE1 behaviour: the bridge stands in for them with plain registers |
+| Wind, gust, rain and bounce timing at the simulator's pins | The station counting those pulses: its counters are not written yet |
 | Simulator commands | Deep sleep, which `esp-emu` does not emulate on the ESP32-C5 |
 
 The software I2C target's logic is tested separately on the Mac (`Tests/Simulator/HostTests`), by a simulated controller that moves SCL and SDA. **Only hardware can show whether its interrupt is fast enough**, so the §3.2 spike is still needed.
@@ -238,7 +242,9 @@ The software I2C target's logic is tested separately on the Mac (`Tests/Simulato
 **Progress (2026-12-25):**
 - Step 1: the software target is written and builds, but is untested on hardware.
 - Step 2: done in the emulator. Comparing with register dumps from the real sensors remains.
+- Step 3: done (`Tests/Runner/scenario.py`). The wind and rain can be uploaded; the CSV rows are still set one at a time.
 - Step 4: `set`, `reset` and `status` work. Scenario upload, the modes and the station's replay application remain.
+- Step 5: the simulator's side is done in the emulator: over 10 minutes of gusts, the pulses were never more than 1.2 out. The oscilloscope check and the station's side remain.
 
 Each step ends with something that can be checked.
 

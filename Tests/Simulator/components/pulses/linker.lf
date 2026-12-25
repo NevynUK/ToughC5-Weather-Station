@@ -1,0 +1,7 @@
+#
+#   Keep the edge timing in internal RAM: it runs in the timer interrupt.
+#
+[mapping:simulator_pulses]
+archive: libpulses.a
+entries:
+    ReedSwitch (noflash)

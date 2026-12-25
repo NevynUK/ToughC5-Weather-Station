@@ -36,6 +36,22 @@ menu "Sensor simulator"
             Connected through 10k to the station's switched M5-Bus 3V3 pin.  The sensors answer
             only while it is high.
 
+    config SIMULATOR_WIND_GPIO
+        int "Anemometer GPIO"
+        range 0 30
+        default 4 if IDF_TARGET_ESP32C5
+        default 18
+        help
+            Open drain, to the station's anemometer input.
+
+    config SIMULATOR_RAIN_GPIO
+        int "Rain gauge GPIO"
+        range 0 30
+        default 5 if IDF_TARGET_ESP32C5
+        default 19
+        help
+            Open drain, to the station's rain gauge input.
+
     config SIMULATOR_LINK_TX_GPIO
         int "Link UART TX GPIO"
         range 0 30

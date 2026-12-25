@@ -3,7 +3,7 @@
 #
 #       cmake -S Tests/Simulator/HostTests -B Tests/Simulator/build-host
 #       cmake --build Tests/Simulator/build-host
-#       Tests/Simulator/build-host/SimulatorTests
+#       ctest --test-dir Tests/Simulator/build-host --output-on-failure
 #
 cmake_minimum_required(VERSION 3.22)
 project(SimulatorTests CXX)
@@ -23,5 +23,13 @@ add_executable(SimulatorTests
     ${COMPONENTS}/i2c_target/LinkProtocol.cpp
 )
 target_include_directories(SimulatorTests PRIVATE ${COMPONENTS}/sensors/include ${COMPONENTS}/i2c_target/include)
-target_compile_options(SimulatorTests PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined)
-target_link_options(SimulatorTests PRIVATE -fsanitize=address,undefined)
+
+add_executable(PulseTests PulseTests.cpp ${COMPONENTS}/pulses/ReedSwitch.cpp)
+target_include_directories(PulseTests PRIVATE ${COMPONENTS}/pulses/include)
+
+enable_testing()
+foreach(test SimulatorTests PulseTests)
+    target_compile_options(${test} PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined)
+    target_link_options(${test} PRIVATE -fsanitize=address,undefined)
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()

@@ -6,6 +6,8 @@
 //
 #include "Console.hpp"
 #include "I2cTarget.hpp"
+#include "PulseOutputs.hpp"
+#include "PulseTrack.hpp"
 #include "esp_log.h"
 #include "sdkconfig.h"
 
@@ -22,7 +24,11 @@ extern "C" void app_main(void)
     ESP_LOGI(TAG, "Sensors on I2C, SDA=G%d SCL=G%d", CONFIG_SIMULATOR_SDA_GPIO, CONFIG_SIMULATOR_SCL_GPIO);
 #endif
 
-    static Simulator::Console console(bus, target);
+    static Simulator::PulseOutputs pulses(static_cast<gpio_num_t>(CONFIG_SIMULATOR_WIND_GPIO), static_cast<gpio_num_t>(CONFIG_SIMULATOR_RAIN_GPIO));
+    static Simulator::PulseTrack track(pulses);
+    static Simulator::Console console(bus, target, pulses, track);
+    ESP_ERROR_CHECK(pulses.Start());
+    ESP_ERROR_CHECK(track.Start());
     ESP_ERROR_CHECK(console.Start());
     ESP_ERROR_CHECK(target.Start());
     console.Run();

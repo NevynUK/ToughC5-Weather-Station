@@ -14,3 +14,9 @@ CONFIG_COMPILER_OPTIMIZATION_PERF=y
 #   The GPIO control functions the I2C interrupt relies on stay in RAM.
 #
 CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y
+CONFIG_GPTIMER_CTRL_FUNC_IN_IRAM=y
+
+#
+#   1 ms ticks, for the timing of the wind and rain track.
+#
+CONFIG_FREERTOS_HZ=1000
