@@ -24,7 +24,28 @@ menu "Weather station"
                 Splash screen for 15 s, then the readings screen with simulated data and a
                 settings screen behind the gear button.  The display sleeps after 30 s
                 without a touch and a touch wakes it.  The board does not deep sleep.
+
+        config WEATHER_STATION_APP_REPLAY_TEST
+            bool "Sensor replay test"
+            help
+                For the test runner (Documentation/TestRunner.md): read every sensor and the
+                wind and rain counts on command, and print each reading as a line of JSON.  The
+                board does not deep sleep.
     endchoice
+
+    config WEATHER_STATION_WIND_GPIO
+        int "Anemometer GPIO"
+        range 0 6
+        default 4
+        help
+            Reed switch to ground.  An LP GPIO, so that it can be counted in deep sleep.
+
+    config WEATHER_STATION_RAIN_GPIO
+        int "Rain gauge GPIO"
+        range 0 6
+        default 5
+        help
+            Reed switch to ground.  An LP GPIO, so that it can be counted in deep sleep.
 
     config WEATHER_STATION_POWER_TEST_SLEEP_S
         int "Deep sleep time (seconds)"

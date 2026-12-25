@@ -76,7 +76,7 @@ Tests/.venv/bin/python Tests/Power/capture.py --duration 1800 --serial /dev/cu.u
 
 ### Code checks
 
-Two scripts check the project's own sources (`Source/main` and `Source/components`). CI runs both on every pull request (`.github/workflows/checks.yml`), so run them before pushing.
+Two scripts check the project's own sources: both cover the station (`Source/main` and `Source/components`), and `run-checks.sh` also covers the sensor simulator (`Tests/Simulator`). CI runs both on every pull request (`.github/workflows/checks.yml`), so run them before pushing. CI also builds the simulator and the station's replay test, and runs the unit tests (`.github/workflows/tests.yml`); the tests in `esp-emu` are only run by hand ([TestRunner.md](TestRunner.md) §9).
 
 | Command | What it does |
 |---|---|

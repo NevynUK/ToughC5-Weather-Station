@@ -1,8 +1,10 @@
 #
-#   Static checks on the firmware's own sources (Source/main and Source/components):
+#   Static checks on the project's own sources:
 #
-#     run-checks.sh   cppcheck, and clang-format against .clang-format
-#     clang-tidy.sh   clang-tidy with the checks in .clang-tidy; any issue fails the job
+#     run-checks.sh   cppcheck, and clang-format against .clang-format, on the station and the
+#                     sensor simulator (Tests/Simulator)
+#     clang-tidy.sh   clang-tidy with the checks in .clang-tidy, on the station only; any issue
+#                     fails the job
 #
 #   Both run in the same ESP-IDF image as the build, so clang-format and clang-tidy come from
 #   the esp-clang package a developer gets by activating ESP-IDF 6.1.1.  cppcheck comes from

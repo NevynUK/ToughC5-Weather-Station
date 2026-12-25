@@ -1,0 +1,5 @@
+#
+#   Added to sdkconfig.defaults for a build that runs in esp-emu, which does not emulate an I2C
+#   target: transactions arrive over UART1 instead of the pins.
+#
+CONFIG_SIMULATOR_TARGET_LINK=y
