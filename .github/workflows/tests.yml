@@ -1,0 +1,87 @@
+#
+#   Build and test the test runner (Documentation/TestRunner.md):
+#
+#     unit-tests   the simulator's hardware-independent code, and the scenario generator
+#     build        the simulator for hardware and for esp-emu, and the station with its
+#                  self-test and sensor replay test applications
+#
+#   The tests that run the firmware in esp-emu (Tests/Runner/emulate*.py) are not run here.
+#
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+
+    steps:
+      #
+      #   The repository uses SHA-256 object IDs, which actions/checkout supports from v6.1.0
+      #   and v7.0.1.
+      #
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Simulator
+        run: |
+          cmake -S Tests/Simulator/HostTests -B Tests/Simulator/build-host
+          cmake --build Tests/Simulator/build-host --parallel
+          ctest --test-dir Tests/Simulator/build-host --output-on-failure --no-tests=error
+
+      - name: Scenario generator
+        run: python3 Tests/Runner/test_scenario.py
+
+  build:
+    name: Simulator and replay test builds
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Cache managed components
+        uses: actions/cache@v6
+        with:
+          path: Source/managed_components
+          key: managed-components-${{ hashFiles('Source/dependencies.lock') }}
+
+      #
+      #   With its software I2C target, which the build for esp-emu leaves out.
+      #
+      - name: Build the simulator for hardware
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py -C Tests/Simulator -B Tests/Simulator/build build
+
+      #
+      #   Two of these builds share Source/managed_components, so fetch it first.
+      #
+      - name: Build the firmware for esp-emu
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          ./build.sh --configure
+          Tests/Runner/build_emulated.sh
+
+      - name: Show the build logs
+        if: failure()
+        run: tail -n 60 Tests/Runner/Build/*.log

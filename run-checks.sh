@@ -1,9 +1,11 @@
 #!/bin/bash
 #
-#   run-checks.sh -- check the firmware's own sources with cppcheck and clang-format.
+#   run-checks.sh -- check the project's own sources with cppcheck and clang-format.
 #
-#   Checks every C and C++ source and header under Source/main and Source/components; the
-#   managed components and the build output are third-party or generated, so are left out.
+#   Checks every C and C++ source and header of the station (Source/main and
+#   Source/components) and of the sensor simulator (main, components and HostTests in
+#   Tests/Simulator); the managed components and the build output are third-party or
+#   generated, so are left out.
 #   Fails if cppcheck finds anything or a file is not formatted to .clang-format.  Use --fix
 #   to reformat the files in place instead.
 #
@@ -17,6 +19,7 @@
 set -euo pipefail
 scriptdir="$( cd "$(dirname "$0")" ; pwd -P )"
 sourcedir="$scriptdir/Source"
+simulatordir="$scriptdir/Tests/Simulator"
 
 VERBOSE_FLAGS=()
 FIX=false
@@ -42,7 +45,7 @@ for i in "$@"; do
 done
 
 if $HELP; then
-    echo "$0: Check the firmware sources with cppcheck and clang-format."
+    echo "$0: Check the station and simulator sources with cppcheck and clang-format."
     echo ""
     echo "Options:"
     echo "--fix                   Reformat the files with clang-format instead of only checking them"
@@ -63,7 +66,7 @@ done
 #   The project's own code.  Every C and C++ source and header is checked, so a new
 #   component or file type is picked up without changing this list.
 #
-DIRECTORIES=("$sourcedir/main" "$sourcedir/components")
+DIRECTORIES=("$sourcedir/main" "$sourcedir/components" "$simulatordir/main" "$simulatordir/components" "$simulatordir/HostTests")
 FILES=()
 while IFS= read -r -d '' file; do
     FILES+=("$file")
