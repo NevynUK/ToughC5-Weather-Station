@@ -1,0 +1,49 @@
+menu "Sensor simulator"
+
+    choice SIMULATOR_TARGET
+        prompt "How the station reaches the simulated sensors"
+        default SIMULATOR_TARGET_SOFTWARE
+
+        config SIMULATOR_TARGET_SOFTWARE
+            bool "Software I2C target on two GPIOs"
+            help
+                For real hardware.
+
+        config SIMULATOR_TARGET_LINK
+            bool "I2C transactions over UART1"
+            help
+                For esp-emu, which does not emulate an I2C target.  Tests/Runner/emulate.py
+                carries the transactions between the two emulated chips.
+    endchoice
+
+    config SIMULATOR_SDA_GPIO
+        int "SDA GPIO"
+        range 0 30
+        default 8 if IDF_TARGET_ESP32C5
+        default 6
+
+    config SIMULATOR_SCL_GPIO
+        int "SCL GPIO"
+        range 0 30
+        default 9 if IDF_TARGET_ESP32C5
+        default 7
+
+    config SIMULATOR_RAIL_GPIO
+        int "Rail sense GPIO"
+        range 0 30
+        default 10
+        help
+            Connected through 10k to the station's switched M5-Bus 3V3 pin.  The sensors answer
+            only while it is high.
+
+    config SIMULATOR_LINK_TX_GPIO
+        int "Link UART TX GPIO"
+        range 0 30
+        default 23
+
+    config SIMULATOR_LINK_RX_GPIO
+        int "Link UART RX GPIO"
+        range 0 30
+        default 24 if IDF_TARGET_ESP32C5
+        default 22
+endmenu

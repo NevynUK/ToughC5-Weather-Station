@@ -1,0 +1,8 @@
+#
+#   Keep this component in internal RAM: the software I2C target runs it in an interrupt that
+#   must not wait for the flash cache.
+#
+[mapping:simulator_i2c_target]
+archive: libi2c_target.a
+entries:
+    * (noflash)

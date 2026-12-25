@@ -1,0 +1,6 @@
+#
+#   Emulator builds and logs.
+#
+Build/
+Results/
+__pycache__/
