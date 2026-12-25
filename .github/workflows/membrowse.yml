@@ -1,7 +1,8 @@
 #
 #   MemBrowse memory report: build the firmware, send its memory use (regions, sections,
 #   libraries and symbols, from the ELF, the generated linker scripts and the map file) to
-#   MemBrowse, and comment on pull requests with the change.
+#   MemBrowse, and comment on pull requests with the change.  Flash is measured against the app
+#   partition, using the compiled partition table.
 #
 #   One target, built as in build.yml in the espressif/idf container; the settings match the
 #   target in .github/membrowse-targets.json, which the onboard workflow uses.  Needs the
@@ -70,6 +71,7 @@ jobs:
           elf: Source/build/WeatherStation.elf
           ld: Source/build/esp-idf/esp_system/ld/memory.ld Source/build/esp-idf/esp_system/ld/sections.ld
           map_file: Source/build/WeatherStation.map
+          partition_table: Source/build/partition_table/partition-table.bin
           api_key: ${{ secrets.MEMBROWSE_API_KEY }}
           api_url: ${{ vars.MEMBROWSE_API_URL }}
           verbose: INFO
