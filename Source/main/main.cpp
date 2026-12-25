@@ -2,10 +2,11 @@
 //  Weather station firmware entry point.
 //
 //  Runs the application chosen in menuconfig (Weather station > Application): the Phase 0
-//  self-test, the power measurement loop or the display demonstration.
+//  self-test, the power measurement loop, the display demonstration or the sensor replay test.
 //
 #include "DisplayDemo.hpp"
 #include "PowerTest.hpp"
+#include "ReplayTest.hpp"
 #include "SelfTest.hpp"
 #include "esp_chip_info.h"
 #include "esp_log.h"
@@ -27,6 +28,8 @@ extern "C" void app_main(void)
     PowerTest::Run();
 #elif CONFIG_WEATHER_STATION_APP_DISPLAY_DEMO
     DisplayDemo::Run();
+#elif CONFIG_WEATHER_STATION_APP_REPLAY_TEST
+    ReplayTest::Run();
 #else
     SelfTest::Run();
 #endif

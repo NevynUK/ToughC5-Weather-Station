@@ -191,9 +191,9 @@ The simulator logs the row used for each station read, so the host can match res
 **Changes to the station firmware.** A fourth application in `Kconfig.projbuild`, "Sensor replay test", which:
 - reads all the sensors with the existing `Sensors::Read...` functions, and counts the wind and rain pulses;
 - prints one JSON line per reading, prefixed `READING `, with a sequence number, every value and any error codes;
-- in lockstep mode stays awake and reads when it receives `read`; otherwise sleeps for a set time.
+- stays awake, and reads when it receives `read` or at the interval set with `every <ms>`. Sleeping between readings is still to be added.
 
-The normal firmware is not changed for the test. Once the Phase 2 LP-core counter exists, this application uses it; until then it counts with PCNT while awake, so wind and rain across deep sleep **cannot be tested yet**.
+The normal firmware is not changed for the test. Once the Phase 2 LP-core counter exists, this application uses it; until then it counts with a GPIO interrupt while awake (PCNT's glitch filter is too short for contact bounce), so wind and rain across deep sleep **cannot be tested yet**.
 
 **Sequence of a run:**
 1. Build the scenario and expected values.
@@ -223,16 +223,19 @@ source ~/.espressif/tools/activate_idf_v6.1.1.sh
 Tests/Runner/build_emulated.sh
 Tests/Runner/emulate.py            # The station reads the simulated sensors
 Tests/Runner/emulate_pulses.py     # Wind and rain pulses, timed at the simulator's pins
+Tests/Runner/emulate_replay.py     # A scenario, from readings.csv to the station's JSON
 ```
 
-Each set of conditions resets the station, runs its unmodified self-test and compares what it reads with what the simulator was set to. The default is ten rows of `readings.csv` and two extremes.
+`emulate_replay.py` plays part of a scenario to the station's replay application and checks every sensor value, the pulse and tip counts, and the mean and gust speeds. It holds both chips' clocks, keeps the simulator just ahead, and puts each edge of its wind and rain pins on the station's at the right time. The default is 300 s with a reading every 10 s.
+
+In `emulate.py`, each set of conditions resets the station, runs its unmodified self-test and compares what it reads with what the simulator was set to. The default is ten rows of `readings.csv` and two extremes.
 
 | Covered | Not covered |
 |---|---|
 | Sensor models and data packets, read by the station's real drivers | I2C timing, clock stretching and the TXS0102 |
 | Measurement delays, on the station's clock | The software I2C target's interrupt |
 | Sensors silent while the station's external power is off | Real M5PM1 and M5IOE1 behaviour: the bridge stands in for them with plain registers |
-| Wind, gust, rain and bounce timing at the simulator's pins | The station counting those pulses: its counters are not written yet |
+| Wind, gust, rain and bounce timing at the simulator's pins, and the station counting them while awake | Counting in deep sleep: the LP core counter is not written yet |
 | Simulator commands | Deep sleep, which `esp-emu` does not emulate on the ESP32-C5 |
 
 The software I2C target's logic is tested separately on the Mac (`Tests/Simulator/HostTests`), by a simulated controller that moves SCL and SDA. **Only hardware can show whether its interrupt is fast enough**, so the §3.2 spike is still needed.
@@ -243,8 +246,8 @@ The software I2C target's logic is tested separately on the Mac (`Tests/Simulato
 - Step 1: the software target is written and builds, but is untested on hardware.
 - Step 2: done in the emulator. Comparing with register dumps from the real sensors remains.
 - Step 3: done (`Tests/Runner/scenario.py`). The wind and rain can be uploaded; the CSV rows are still set one at a time.
-- Step 4: `set`, `reset` and `status` work. Scenario upload, the modes and the station's replay application remain.
-- Step 5: the simulator's side is done in the emulator: over 10 minutes of gusts, the pulses were never more than 1.2 out. The oscilloscope check and the station's side remain.
+- Step 4: `set`, `reset` and `status` work. Scenario upload, the modes, `run.py` and running on hardware remain. The station's replay application is done, and passes in the emulator with the runner setting each row.
+- Step 5: the simulator's side is done in the emulator: over 10 minutes of gusts, the pulses were never more than 1.2 out. The station counts them, with contact bounce, to within 1.5 pulses of the scenario and with no rain tip lost. The oscilloscope check remains.
 
 Each step ends with something that can be checked.
 

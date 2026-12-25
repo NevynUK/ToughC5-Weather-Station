@@ -1,0 +1,4 @@
+#
+#   Added to Source/sdkconfig.defaults to build the station's sensor replay test.
+#
+CONFIG_WEATHER_STATION_APP_REPLAY_TEST=y

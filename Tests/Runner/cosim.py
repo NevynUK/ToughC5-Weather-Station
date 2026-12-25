@@ -15,12 +15,15 @@
 #
 import socket
 import struct
+import threading
 import time
 
 #   Field numbers in EmulatorMessage.
 SIM_TIME = 1
+CLOCK_SYNC = 2
 REGISTER = 4
 REGISTER_ACK = 5
+GPIO_DRIVE = 6
 BUS_REQUEST = 7
 BUS_REPLY = 8
 GPIO_EDGES = 15
@@ -90,17 +93,23 @@ class Chip:
     answer(address, written, read_length, time_us) is called for each transaction and returns
     the bytes read, or None for a NACK.
 
-    edges(pin, level, time_ns) is called for every change of the watched output pins."""
+    edges(pin, level, time_ns) is called for every change of the watched output pins.
 
-    def __init__(self, port, addresses=(), sda=0, scl=0, answer=None, watch=(), edges=None, timeout=10.0):
+    pace(time_ns), if given, is called each time the chip has used the time granted, and returns
+    when it may have quantum_ns more.  Pins in drives can be set with drive()."""
+
+    def __init__(self, port, addresses=(), sda=0, scl=0, answer=None, watch=(), edges=None, drives=(), pace=None, timeout=10.0):
         self._answer = answer
         self._edges = edges
+        self._pace = pace
+        self._send_lock = threading.Lock()
+        self.lateness_ns = 0            # The latest that a pin was set after its time.
         self.quantum_ns = QUANTUM_NS
         self._socket = self._connect(port, timeout)
         claims = b''.join(_data(3, _data(2, _number(1, address) + _number(2, scl) + _number(3, sda))) for address in addresses)
         claims += _data(3, _data(23, b''))          # TimeClaim
-        if watch:                                   # GpioClaim.edge_pins
-            claims += _data(3, _data(1, _number(4, sum(1 << pin for pin in watch))))
+        if watch or drives:                         # GpioClaim: drive_pins and edge_pins
+            claims += _data(3, _data(1, _number(1, sum(1 << pin for pin in drives)) + _number(4, sum(1 << pin for pin in watch))))
         self._send(_data(REGISTER, _number(1, PROTOCOL_VERSION) + _data(2, b'weather-station-runner') + claims))
         while True:
             message = self._receive()
@@ -130,7 +139,12 @@ class Chip:
         self._send(_data(TIME_GRANT, _number(1, self.quantum_ns)))
 
     def _send(self, message):
-        self._socket.sendall(struct.pack('<I', len(message)) + message)
+        with self._send_lock:
+            self._socket.sendall(struct.pack('<I', len(message)) + message)
+
+    def drive(self, pin, level, time_ns):
+        """Set an input pin when the chip's clock reaches time_ns."""
+        self._send(_number(SIM_TIME, time_ns) + _data(GPIO_DRIVE, _number(1, pin) + _number(2, int(level))))
 
     def _receive(self):
         header = self._socket.recv(4, socket.MSG_WAITALL)
@@ -146,7 +160,11 @@ class Chip:
             message = self._receive()
             if message is None:
                 return
+            if CLOCK_SYNC in message:
+                self.lateness_ns = _decode(message[CLOCK_SYNC]).get(2, 0)
             if TIME_WAITING in message:
+                if self._pace:
+                    self._pace(message.get(SIM_TIME, 0))
                 self._grant()
             if GPIO_EDGES in message and self._edges:
                 self._report_edges(_decode(message[GPIO_EDGES]), message.get(SIM_TIME, 0))
@@ -177,3 +195,65 @@ class Chip:
         except OSError:
             pass
         self._socket.close()
+
+
+class Lockstep:
+    """Keeps the simulator's clock just ahead of the station's, so that each edge of its pins can
+    be put on the station's pins at its exact time.
+
+    The simulator may run further ahead while something waits for it (a transaction or a
+    command); the station then catches up.  Times are on the simulator's clock."""
+
+    AHEAD_NS = 5 * QUANTUM_NS
+
+    def __init__(self):
+        self._changed = threading.Condition()
+        self._simulator_ns = 0
+        self._station_ns = None
+        self._target_ns = None
+        self._waiting = 0
+        self._closed = False
+        self.offset_ns = 0              # Simulator time less station time.
+
+    @property
+    def simulator_ns(self):
+        with self._changed:
+            return self._simulator_ns
+
+    def pace_simulator(self, time_ns):
+        with self._changed:
+            self._simulator_ns = time_ns
+            self._changed.notify_all()
+            self._changed.wait_for(lambda: self._closed or self._station_ns is None or self._waiting or time_ns < self._station_ns + self.AHEAD_NS)
+
+    def pace_station(self, time_ns):
+        with self._changed:
+            if self._station_ns is None:
+                self.offset_ns = self._simulator_ns - time_ns
+            now = time_ns + self.offset_ns
+            self._station_ns = now
+            self._changed.notify_all()
+            self._changed.wait_for(lambda: self._closed or (self._simulator_ns >= now + QUANTUM_NS and (self._target_ns is None or now + QUANTUM_NS <= self._target_ns)))
+
+    def run_until(self, target_ns, timeout=60.0):
+        """Run both chips to a time and hold them there; None lets them run freely."""
+        with self._changed:
+            self._target_ns = target_ns
+            self._changed.notify_all()
+            if target_ns is not None and not self._changed.wait_for(lambda: self._closed or self._station_ns + QUANTUM_NS > target_ns, timeout):
+                raise CosimError('the chips did not reach the requested time')
+
+    def __enter__(self):
+        """Let the simulator run while its answer is awaited."""
+        with self._changed:
+            self._waiting += 1
+            self._changed.notify_all()
+
+    def __exit__(self, *_):
+        with self._changed:
+            self._waiting -= 1
+
+    def close(self):
+        with self._changed:
+            self._closed = True
+            self._changed.notify_all()

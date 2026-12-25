@@ -94,9 +94,9 @@ class Emulator:
     """One esp-emu process, with its clock held by the runner.
 
     Its console and messages go to a log file and, line by line, to a queue.  bus holds the
-    cosim.Chip arguments for the I2C devices to answer for."""
+    cosim.Chip arguments for the I2C devices to answer for; chip, any others."""
 
-    def __init__(self, name, *options, bus=(), watch=(), edges=None):
+    def __init__(self, name, *options, bus=(), **chip):
         firmware = os.path.join(BUILD, name, 'merged.bin')
         if not os.path.exists(firmware):
             raise RunnerError(f'{firmware} does not exist: run Tests/Runner/build_emulated.sh first')
@@ -111,7 +111,7 @@ class Emulator:
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
         try:
-            self._chip = cosim.Chip(port, *bus, watch=watch, edges=edges)
+            self._chip = cosim.Chip(port, *bus, **chip)
         except BaseException:
             self._stop_process()
             raise
@@ -121,6 +121,13 @@ class Emulator:
     def set_quantum(self, nanoseconds):
         """Longer steps run faster, but the chip answers its sockets only between steps."""
         self._chip.quantum_ns = nanoseconds
+
+    def drive(self, pin, level, time_ns):
+        self._chip.drive(pin, level, time_ns)
+
+    @property
+    def lateness_ns(self):
+        return self._chip.lateness_ns
 
     def _run_chip(self):
         try:
@@ -156,9 +163,9 @@ class Emulator:
 class Simulator:
     """The simulator firmware's console and its transaction link."""
 
-    def __init__(self, watch=(), edges=None):
+    def __init__(self, **chip):
         console, link = free_port(), free_port()
-        self._emulator = Emulator('Simulator', '--uart-tcp', f'127.0.0.1:{console}', '--uart1-tcp', f'127.0.0.1:{link}', watch=watch, edges=edges)
+        self._emulator = Emulator('Simulator', '--uart-tcp', f'127.0.0.1:{console}', '--uart1-tcp', f'127.0.0.1:{link}', **chip)
         try:
             self._console = connect(console)
             self._console.settimeout(1.0)
@@ -251,7 +258,7 @@ class Registers:
 class Station:
     """The station firmware, with its I2C bus bridged to the simulator."""
 
-    def __init__(self, simulator):
+    def __init__(self, simulator, firmware='Station', *options, **chip):
         self._simulator = simulator
         self._sensors = (TSL2591, SHT31, ADS1115, BME280)
         self._power_manager = Registers({0x00: 0x50, 0x03: 0x41, 0x22: 4000 & 0xFF, 0x23: 4000 >> 8, 0x24: 5000 & 0xFF, 0x25: 5000 >> 8})
@@ -259,7 +266,7 @@ class Station:
         self._last_us = self._offset_us = 0
         self.transactions = 0
         control_port = free_port()
-        self._emulator = Emulator('Station', '--control-tcp', f'127.0.0.1:{control_port}', bus=((*self._sensors, *self._on_board), SDA, SCL, self._answer))
+        self._emulator = Emulator(firmware, '--control-tcp', f'127.0.0.1:{control_port}', *options, bus=((*self._sensors, *self._on_board), SDA, SCL, self._answer), **chip)
         try:
             self._control = connect(control_port)
             self._control.settimeout(10.0)
